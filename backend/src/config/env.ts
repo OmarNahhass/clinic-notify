@@ -1,0 +1,180 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+// Load .env file
+dotenv.config({ path: path.resolve(__dirname, '../../.env') });
+
+// ============================================
+// ENVIRONMENT VARIABLES VALIDATION
+// ============================================
+
+interface EnvConfig {
+  // Server
+  NODE_ENV: 'development' | 'production' | 'test';
+  PORT: number;
+  LOG_LEVEL: string;
+
+  // Database
+  DATABASE_URL: string;
+  DB_HOST: string;
+  DB_PORT: number;
+  DB_NAME: string;
+  DB_USER: string;
+  DB_PASSWORD: string;
+
+  // JWT
+  JWT_SECRET: string;
+  JWT_EXPIRY: string;
+
+  // Encryption (HIPAA)
+  ENCRYPTION_KEY: string;
+  ENCRYPTION_ALGORITHM: string;
+
+  // Twilio (SMS)
+  TWILIO_ACCOUNT_SID: string;
+  TWILIO_AUTH_TOKEN: string;
+  TWILIO_PHONE_NUMBER: string;
+
+  // SendGrid (Email)
+  SENDGRID_API_KEY: string;
+  SENDGRID_FROM_EMAIL: string;
+
+  // Epic FHIR
+  EPIC_CLIENT_ID: string;
+  EPIC_CLIENT_SECRET: string;
+  EPIC_FHIR_URL: string;
+
+  // Cerner
+  CERNER_CLIENT_ID: string;
+  CERNER_CLIENT_SECRET: string;
+  CERNER_HL7_URL: string;
+
+  // AWS
+  AWS_REGION: string;
+  AWS_ACCESS_KEY_ID: string;
+  AWS_SECRET_ACCESS_KEY: string;
+
+  // Clinic Settings
+  DEFAULT_TURNAROUND_HOURS: number;
+  NOTIFICATION_RETRY_ATTEMPTS: number;
+  NOTIFICATION_RETRY_DELAY_MINUTES: number;
+
+  // Security
+  CORS_ORIGIN: string;
+  API_RATE_LIMIT_REQUESTS: number;
+  API_RATE_LIMIT_WINDOW_MINUTES: number;
+}
+
+// Validate required environment variables
+const getEnv = (): EnvConfig => {
+  const requiredVars = [
+    'NODE_ENV',
+    'PORT',
+    'LOG_LEVEL',
+    'DATABASE_URL',
+    'DB_HOST',
+    'DB_PORT',
+    'DB_NAME',
+    'DB_USER',
+    'DB_PASSWORD',
+    'JWT_SECRET',
+    'JWT_EXPIRY',
+    'ENCRYPTION_KEY',
+    'ENCRYPTION_ALGORITHM',
+    'TWILIO_ACCOUNT_SID',
+    'TWILIO_AUTH_TOKEN',
+    'TWILIO_PHONE_NUMBER',
+    'SENDGRID_API_KEY',
+    'SENDGRID_FROM_EMAIL',
+    'EPIC_CLIENT_ID',
+    'EPIC_CLIENT_SECRET',
+    'EPIC_FHIR_URL',
+    'CERNER_CLIENT_ID',
+    'CERNER_CLIENT_SECRET',
+    'CERNER_HL7_URL',
+    'AWS_REGION',
+    'AWS_ACCESS_KEY_ID',
+    'AWS_SECRET_ACCESS_KEY',
+    'DEFAULT_TURNAROUND_HOURS',
+    'NOTIFICATION_RETRY_ATTEMPTS',
+    'NOTIFICATION_RETRY_DELAY_MINUTES',
+    'CORS_ORIGIN',
+    'API_RATE_LIMIT_REQUESTS',
+    'API_RATE_LIMIT_WINDOW_MINUTES',
+  ];
+
+  const missing = requiredVars.filter((varName) => !process.env[varName]);
+
+  if (missing.length > 0) {
+    console.warn(`⚠️  Missing environment variables: ${missing.join(', ')}`);
+    console.warn('ℹ️  Copy .env.example to .env and fill in the values');
+  }
+
+  return {
+    NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
+    PORT: parseInt(process.env.PORT || '5000', 10),
+    LOG_LEVEL: process.env.LOG_LEVEL || 'info',
+
+    DATABASE_URL: process.env.DATABASE_URL || '',
+    DB_HOST: process.env.DB_HOST || 'localhost',
+    DB_PORT: parseInt(process.env.DB_PORT || '5432', 10),
+    DB_NAME: process.env.DB_NAME || 'clinic_notify',
+    DB_USER: process.env.DB_USER || 'postgres',
+    DB_PASSWORD: process.env.DB_PASSWORD || 'postgres',
+
+    JWT_SECRET: process.env.JWT_SECRET || 'your-secret-key',
+    JWT_EXPIRY: process.env.JWT_EXPIRY || '7d',
+
+    ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || 'your-encryption-key',
+    ENCRYPTION_ALGORITHM: process.env.ENCRYPTION_ALGORITHM || 'aes-256-cbc',
+
+    TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID || '',
+    TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN || '',
+    TWILIO_PHONE_NUMBER: process.env.TWILIO_PHONE_NUMBER || '',
+
+    SENDGRID_API_KEY: process.env.SENDGRID_API_KEY || '',
+    SENDGRID_FROM_EMAIL: process.env.SENDGRID_FROM_EMAIL || 'noreply@clinicnotify.com',
+
+    EPIC_CLIENT_ID: process.env.EPIC_CLIENT_ID || '',
+    EPIC_CLIENT_SECRET: process.env.EPIC_CLIENT_SECRET || '',
+    EPIC_FHIR_URL: process.env.EPIC_FHIR_URL || '',
+
+    CERNER_CLIENT_ID: process.env.CERNER_CLIENT_ID || '',
+    CERNER_CLIENT_SECRET: process.env.CERNER_CLIENT_SECRET || '',
+    CERNER_HL7_URL: process.env.CERNER_HL7_URL || '',
+
+    AWS_REGION: process.env.AWS_REGION || 'us-east-1',
+    AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID || '',
+    AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY || '',
+
+    DEFAULT_TURNAROUND_HOURS: parseInt(process.env.DEFAULT_TURNAROUND_HOURS || '48', 10),
+    NOTIFICATION_RETRY_ATTEMPTS: parseInt(process.env.NOTIFICATION_RETRY_ATTEMPTS || '3', 10),
+    NOTIFICATION_RETRY_DELAY_MINUTES: parseInt(process.env.NOTIFICATION_RETRY_DELAY_MINUTES || '30', 10),
+
+    CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:3000',
+    API_RATE_LIMIT_REQUESTS: parseInt(process.env.API_RATE_LIMIT_REQUESTS || '100', 10),
+    API_RATE_LIMIT_WINDOW_MINUTES: parseInt(process.env.API_RATE_LIMIT_WINDOW_MINUTES || '15', 10),
+  };
+};
+
+// Export config singleton
+export const env = getEnv();
+
+// Validation on module load
+if (process.env.NODE_ENV === 'production') {
+  const criticalVars = [
+    'JWT_SECRET',
+    'ENCRYPTION_KEY',
+    'DATABASE_URL',
+    'TWILIO_ACCOUNT_SID',
+    'SENDGRID_API_KEY',
+  ];
+
+  const missingCritical = criticalVars.filter((varName) => !process.env[varName]);
+
+  if (missingCritical.length > 0) {
+    throw new Error(`❌ Missing critical environment variables in production: ${missingCritical.join(', ')}`);
+  }
+}
+
+export default env;
