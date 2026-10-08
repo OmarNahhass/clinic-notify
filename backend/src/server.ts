@@ -1,14 +1,11 @@
 import express, { Express, Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
-import dotenv from 'dotenv';
-
-// Load environment variables
-dotenv.config();
+import { env } from './config/env';
+import { logInfo, logError, requestLogger } from './config/logger';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 
 const app: Express = express();
-const PORT = process.env.PORT || 5000;
-const NODE_ENV = process.env.NODE_ENV || 'development';
 
 // ============================================
 // MIDDLEWARE
@@ -17,7 +14,7 @@ const NODE_ENV = process.env.NODE_ENV || 'development';
 // Security middleware
 app.use(helmet());
 app.use(cors({
-  origin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  origin: env.CORS_ORIGIN,
   credentials: true,
 }));
 
@@ -25,9 +22,10 @@ app.use(cors({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 
-// Request logging middleware
+// Request logging middleware (logs once the response has been sent)
 app.use((req: Request, res: Response, next: NextFunction) => {
-  console.log(`[${new Date().toISOString()}] ${req.method} ${req.path}`);
+  const start = Date.now();
+  res.on('finish', () => requestLogger(req, res, Date.now() - start));
   next();
 });
 
@@ -40,7 +38,7 @@ app.get('/health', (req: Request, res: Response) => {
   res.status(200).json({
     status: 'ok',
     timestamp: new Date().toISOString(),
-    environment: NODE_ENV,
+    environment: env.NODE_ENV,
     uptime: process.uptime(),
   });
 });
@@ -60,59 +58,46 @@ app.get('/api/v1', (req: Request, res: Response) => {
 });
 
 // ============================================
-// ERROR HANDLING
+// ERROR HANDLING (must be registered last)
 // ============================================
 
-// 404 handler
-app.use((req: Request, res: Response) => {
-  res.status(404).json({
-    error: 'not_found',
-    message: `Route ${req.method} ${req.path} not found`,
-    timestamp: new Date().toISOString(),
-  });
-});
-
-// Global error handler (catch-all)
-app.use((err: any, req: Request, res: Response, next: NextFunction) => {
-  console.error('[ERROR]', err);
-
-  const statusCode = err.statusCode || 500;
-  const message = err.message || 'Internal Server Error';
-
-  res.status(statusCode).json({
-    error: err.code || 'internal_error',
-    message: message,
-    ...(NODE_ENV === 'development' && { stack: err.stack }),
-    timestamp: new Date().toISOString(),
-  });
-});
+app.use(notFoundHandler);
+app.use(errorHandler);
 
 // ============================================
 // SERVER STARTUP
 // ============================================
 
-app.listen(PORT, () => {
-  console.log(`
-╔════════════════════════════════════════════╗
-║         Clinic Notify API Server           ║
-╠════════════════════════════════════════════╣
-║ Environment: ${NODE_ENV.padEnd(26)}║
-║ Port: ${PORT.toString().padEnd(34)}║
-║ Health Check: http://localhost:${PORT}/health${' '.repeat(Math.max(0, 12 - PORT.toString().length))}║
-║ API Docs: http://localhost:${PORT}/api/v1${' '.repeat(Math.max(0, 17 - PORT.toString().length))}║
-╚════════════════════════════════════════════╝
-  `);
-});
+// Don't bind a port when imported by tests (supertest etc.)
+if (env.NODE_ENV !== 'test') {
+  const server = app.listen(env.PORT, () => {
+    logInfo('Clinic Notify API server started', {
+      environment: env.NODE_ENV,
+      port: env.PORT,
+      healthCheck: `http://localhost:${env.PORT}/health`,
+    });
+  });
 
-// Handle graceful shutdown
-process.on('SIGTERM', () => {
-  console.log('SIGTERM signal received: closing HTTP server');
-  process.exit(0);
-});
+  // Graceful shutdown: stop accepting connections, let in-flight requests finish
+  const shutdown = (signal: string) => {
+    logInfo(`${signal} received: closing HTTP server`);
+    server.close((err) => {
+      if (err) {
+        logError('Error during server shutdown', err);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+    // Force exit if connections don't drain in time
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
 
-process.on('SIGINT', () => {
-  console.log('SIGINT signal received: closing HTTP server');
-  process.exit(0);
-});
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  process.on('unhandledRejection', (reason) => {
+    logError('Unhandled promise rejection', reason);
+  });
+}
 
 export default app;
