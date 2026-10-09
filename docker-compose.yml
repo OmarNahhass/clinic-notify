@@ -1,0 +1,27 @@
+# Local development services only. Never put real patient data (PHI) in this database.
+# Start Postgres:  docker-compose up -d postgres
+# Stop:            docker-compose down        (add -v to also wipe the data volume)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clinic-notify-postgres
+    restart: unless-stopped
+    environment:
+      # Must match DB_USER / DB_PASSWORD / DB_NAME in backend/.env
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: clinic_notify
+    ports:
+      # Bound to localhost only so the DB isn't reachable from your network
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clinic_notify"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres_data:
