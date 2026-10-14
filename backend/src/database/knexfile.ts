@@ -1,3 +1,4 @@
+import fs from 'fs';
 import path from 'path';
 import type { Knex } from 'knex';
 import { env } from '../config/env';
@@ -7,7 +8,25 @@ import { env } from '../config/env';
 // ============================================
 
 // Migrations run as .ts in development (ts-node) and as compiled .js from dist/ in production
-const migrationExtension = path.extname(__filename) === '.ts' ? 'ts' : 'js';
+const migrationExtension = path.extname(__filename) === '.ts' ? '.ts' : '.js';
+const migrationsDir = path.join(__dirname, 'migrations');
+
+// Records migrations without their file extension ("001_initial_schema"), so the same
+// history in knex_migrations matches both the .ts files in dev and the compiled .js in prod
+const migrationSource: Knex.MigrationSource<string> = {
+  async getMigrations() {
+    return fs
+      .readdirSync(migrationsDir)
+      .filter((file) => file.endsWith(migrationExtension) && !file.endsWith('.d.ts'))
+      .sort();
+  },
+  getMigrationName(file) {
+    return path.basename(file, migrationExtension);
+  },
+  async getMigration(file) {
+    return require(path.join(migrationsDir, file));
+  },
+};
 
 const config: Knex.Config = {
   client: 'pg',
@@ -23,10 +42,8 @@ const config: Knex.Config = {
     max: 10,
   },
   migrations: {
-    directory: path.join(__dirname, 'migrations'),
+    migrationSource,
     tableName: 'knex_migrations',
-    extension: migrationExtension,
-    loadExtensions: [`.${migrationExtension}`],
   },
 };
 
