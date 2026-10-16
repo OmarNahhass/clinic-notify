@@ -3,7 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { env } from './config/env';
 import { logInfo, logError, requestLogger } from './config/logger';
-import { errorHandler, notFoundHandler } from './middleware/errorHandler';
+import { errorHandler, notFoundHandler, asyncHandler } from './middleware/errorHandler';
+import { checkDatabaseConnection, closeDatabase } from './services/database';
 
 const app: Express = express();
 
@@ -33,15 +34,18 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 // ROUTES
 // ============================================
 
-// Health check endpoint
-app.get('/health', (req: Request, res: Response) => {
-  res.status(200).json({
-    status: 'ok',
+// Health check endpoint (503 when the database is unreachable, so load balancers stop routing here)
+app.get('/health', asyncHandler(async (req: Request, res: Response) => {
+  const databaseOk = await checkDatabaseConnection();
+
+  res.status(databaseOk ? 200 : 503).json({
+    status: databaseOk ? 'ok' : 'degraded',
+    database: databaseOk ? 'ok' : 'unreachable',
     timestamp: new Date().toISOString(),
     environment: env.NODE_ENV,
     uptime: process.uptime(),
   });
-});
+}));
 
 // API v1 routes (placeholder)
 app.get('/api/v1', (req: Request, res: Response) => {
@@ -81,12 +85,18 @@ if (env.NODE_ENV !== 'test') {
   // Graceful shutdown: stop accepting connections, let in-flight requests finish
   const shutdown = (signal: string) => {
     logInfo(`${signal} received: closing HTTP server`);
-    server.close((err) => {
+    server.close(async (err) => {
       if (err) {
         logError('Error during server shutdown', err);
         process.exit(1);
       }
-      process.exit(0);
+      try {
+        await closeDatabase();
+        process.exit(0);
+      } catch (dbErr) {
+        logError('Error closing database connections', dbErr);
+        process.exit(1);
+      }
     });
     // Force exit if connections don't drain in time
     setTimeout(() => process.exit(1), 10_000).unref();
