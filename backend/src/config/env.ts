@@ -122,11 +122,13 @@ const getEnv = (): EnvConfig => {
     DB_USER: process.env.DB_USER || 'postgres',
     DB_PASSWORD: process.env.DB_PASSWORD || 'postgres',
 
-    JWT_SECRET: process.env.JWT_SECRET || 'your-secret-key',
+    // Dev-only fallback; production refuses to start without a real secret (see below)
+    JWT_SECRET: process.env.JWT_SECRET || 'dev-only-insecure-jwt-secret',
     JWT_EXPIRY: process.env.JWT_EXPIRY || '7d',
 
-    ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || 'your-encryption-key',
-    ENCRYPTION_ALGORITHM: process.env.ENCRYPTION_ALGORITHM || 'aes-256-cbc',
+    // No fallback: services/crypto.ts throws a clear error if this is missing
+    ENCRYPTION_KEY: process.env.ENCRYPTION_KEY || '',
+    ENCRYPTION_ALGORITHM: process.env.ENCRYPTION_ALGORITHM || 'aes-256-gcm',
 
     TWILIO_ACCOUNT_SID: process.env.TWILIO_ACCOUNT_SID || '',
     TWILIO_AUTH_TOKEN: process.env.TWILIO_AUTH_TOKEN || '',
@@ -174,6 +176,23 @@ if (process.env.NODE_ENV === 'production') {
 
   if (missingCritical.length > 0) {
     throw new Error(`❌ Missing critical environment variables in production: ${missingCritical.join(', ')}`);
+  }
+
+  // Present isn't enough: secrets must also be strong
+  const weak: string[] = [];
+
+  if (env.JWT_SECRET.length < 32 || env.JWT_SECRET.includes('change-in-production')) {
+    weak.push('JWT_SECRET (needs at least 32 random characters)');
+  }
+  if (Buffer.from(env.ENCRYPTION_KEY, 'base64').length !== 32) {
+    weak.push('ENCRYPTION_KEY (needs 32 bytes, base64-encoded)');
+  }
+  if (env.ENCRYPTION_ALGORITHM !== 'aes-256-gcm') {
+    weak.push('ENCRYPTION_ALGORITHM (only aes-256-gcm is supported)');
+  }
+
+  if (weak.length > 0) {
+    throw new Error(`❌ Insecure environment variables in production: ${weak.join('; ')}`);
   }
 }
 
