@@ -6,6 +6,7 @@ import { logInfo, logError, requestLogger } from './config/logger';
 import { errorHandler, notFoundHandler, asyncHandler } from './middleware/errorHandler';
 import { checkDatabaseConnection, closeDatabase } from './services/database';
 import authRoutes from './routes/auth';
+import integrationRoutes from './routes/integrations';
 
 const app: Express = express();
 
@@ -55,6 +56,7 @@ app.get('/health', asyncHandler(async (req: Request, res: Response) => {
 }));
 
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/integrations', integrationRoutes);
 
 // API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
