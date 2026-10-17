@@ -5,8 +5,15 @@ import { env } from './config/env';
 import { logInfo, logError, requestLogger } from './config/logger';
 import { errorHandler, notFoundHandler, asyncHandler } from './middleware/errorHandler';
 import { checkDatabaseConnection, closeDatabase } from './services/database';
+import authRoutes from './routes/auth';
 
 const app: Express = express();
+
+// In production we run behind the AWS load balancer. Trust its X-Forwarded-For header so
+// req.ip is the real client IP; otherwise rate limits would lump every user into one IP.
+if (env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 // ============================================
 // MIDDLEWARE
@@ -47,7 +54,9 @@ app.get('/health', asyncHandler(async (req: Request, res: Response) => {
   });
 }));
 
-// API v1 routes (placeholder)
+app.use('/api/v1/auth', authRoutes);
+
+// API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
   res.status(200).json({
     message: 'Clinic Notify API v1',
