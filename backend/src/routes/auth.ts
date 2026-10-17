@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import Joi from 'joi';
 import rateLimit from 'express-rate-limit';
 import { db } from '../services/database';
-import { auditLogger, logSecurityEvent } from '../config/logger';
+import { logSecurityEvent } from '../config/logger';
+import { recordAudit } from '../services/audit';
 import { authenticate, signAccessToken, generateApiKey } from '../middleware/auth';
 import {
   asyncHandler,
@@ -104,24 +105,41 @@ router.post(
 
     let row: ClinicRow;
     try {
-      [row] = await db<ClinicRow>('clinics')
-        .insert({
-          name,
-          email,
-          password_hash: passwordHash,
-          api_key_hash: apiKey.hash,
-          api_key_prefix: apiKey.prefix,
-          ehr_system: ehrSystem,
-          timezone,
-        })
-        .returning('*');
+      // Account and its audit record are saved together, or neither is
+      row = await db.transaction(async (trx) => {
+        const [created] = await trx<ClinicRow>('clinics')
+          .insert({
+            name,
+            email,
+            password_hash: passwordHash,
+            api_key_hash: apiKey.hash,
+            api_key_prefix: apiKey.prefix,
+            ehr_system: ehrSystem,
+            timezone,
+          })
+          .returning('*');
+
+        await recordAudit(
+          {
+            action: 'create',
+            resource: 'clinic',
+            resourceId: created.id,
+            actorType: 'clinic',
+            actorId: created.id,
+            clinicId: created.id,
+            newValue: { ehr_system: created.ehr_system, timezone: created.timezone },
+            ipAddress: req.ip,
+          },
+          trx
+        );
+
+        return created;
+      });
     } catch (err: any) {
       // Two signups with the same email at the same moment
       if (err.code === '23505') throw ConflictError('An account with this email already exists');
       throw err;
     }
-
-    auditLogger('create', 'clinic', { clinicId: row.id, ip: req.ip });
 
     res.status(201).json({
       token: signAccessToken(row.id),
@@ -151,7 +169,15 @@ router.post(
       throw UnauthorizedError('Invalid email or password');
     }
 
-    auditLogger('login', 'clinic', { clinicId: row.id, ip: req.ip });
+    await recordAudit({
+      action: 'login',
+      resource: 'clinic',
+      resourceId: row.id,
+      actorType: 'clinic',
+      actorId: row.id,
+      clinicId: row.id,
+      ipAddress: req.ip,
+    });
 
     res.json({
       token: signAccessToken(row.id),
