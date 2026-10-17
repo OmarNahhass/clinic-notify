@@ -68,7 +68,8 @@ export const errorHandler = (
     logError(`${req.method} ${req.path} - ${statusCode}`, err, {
       statusCode,
       code,
-      userId: (req as any).userId,
+      clinicId: req.auth?.clinicId,
+      authMethod: req.auth?.method,
       ip: req.ip,
     });
   } else if (statusCode === 401 || statusCode === 403) {
@@ -77,7 +78,8 @@ export const errorHandler = (
       method: req.method,
       path: req.path,
       statusCode,
-      userId: (req as any).userId,
+      clinicId: req.auth?.clinicId,
+      authMethod: req.auth?.method,
       ip: req.ip,
       userAgent: req.get('user-agent'),
     });
