@@ -5,6 +5,7 @@ import { env } from './config/env';
 import { logInfo, logError, requestLogger } from './config/logger';
 import { errorHandler, notFoundHandler, asyncHandler } from './middleware/errorHandler';
 import { checkDatabaseConnection, closeDatabase } from './services/database';
+import { startScheduler } from './services/notification/scheduler';
 import authRoutes from './routes/auth';
 import integrationRoutes from './routes/integrations';
 
@@ -93,9 +94,13 @@ if (env.NODE_ENV !== 'test') {
     });
   });
 
-  // Graceful shutdown: stop accepting connections, let in-flight requests finish
+  // Sends due patient notifications every minute
+  const stopScheduler = startScheduler();
+
+  // Graceful shutdown: stop scheduling new sends, stop accepting connections, let in-flight requests finish
   const shutdown = (signal: string) => {
     logInfo(`${signal} received: closing HTTP server`);
+    stopScheduler();
     server.close(async (err) => {
       if (err) {
         logError('Error during server shutdown', err);
