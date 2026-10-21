@@ -73,11 +73,19 @@ export const consoleEmailSender: EmailSender = {
 
 const createTwilioSender = (): SmsSender => {
   const client = twilio(env.TWILIO_ACCOUNT_SID, env.TWILIO_AUTH_TOKEN);
+  // Delivery receipts go to routes/webhooks.ts. Without a public URL (local dev), Twilio can't reach
+  // us, so we don't ask for receipts and notifications simply stay "sent".
+  const statusCallback = env.PUBLIC_BASE_URL ? `${env.PUBLIC_BASE_URL}/api/v1/webhooks/twilio/status` : undefined;
   return {
     name: 'twilio',
     async sendSms(to, body) {
       try {
-        const message = await client.messages.create({ to, from: env.TWILIO_PHONE_NUMBER, body });
+        const message = await client.messages.create({
+          to,
+          from: env.TWILIO_PHONE_NUMBER,
+          body,
+          ...(statusCallback && { statusCallback }),
+        });
         return { providerMessageId: message.sid };
       } catch (err: any) {
         // Twilio error codes are documented at twilio.com/docs/api/errors (e.g. 21211 = invalid number)
