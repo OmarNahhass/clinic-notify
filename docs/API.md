@@ -186,27 +186,52 @@ List all notifications for clinic.
 ### Analytics
 
 #### GET /analytics/dashboard
-Get dashboard metrics.
+Aggregate metrics for the clinic dashboard. Dashboard login (JWT) only; API keys are rejected.
+Counts and rates only: no patient, contact or order identifiers are returned.
+
+**Query Parameters:**
+- `from`: ISO date (default: 30 days before `to`)
+- `to`: ISO date, must be after `from` (default: now)
+- The range can be at most 366 days.
+
+Notifications are counted by when they were scheduled to send; callbacks by call time.
 
 **Response (200):**
 ```json
 {
-  "total_notifications_sent": 1250,
-  "delivery_rate": 0.98,
-  "failed_rate": 0.02,
-  "avg_delivery_time_minutes": 4.5,
-  "patient_confirmation_rate": 0.87,
-  "common_test_types": [
-    { "test_type": "CBC", "count": 350 },
-    { "test_type": "CMP", "count": 280 },
-    { "test_type": "Lipid Panel", "count": 200 }
-  ],
-  "notifications_by_hour": [
-    { "hour": "09:00", "count": 45 },
-    { "hour": "10:00", "count": 68 }
+  "range": { "from": "2026-09-21T00:00:00.000Z", "to": "2026-10-21T00:00:00.000Z", "timezone": "America/New_York" },
+  "notifications": {
+    "byStatus": { "pending": 12, "sent": 140, "delivered": 1080, "failed": 18, "cancelled": 4 },
+    "attempted": 1238,
+    "failedRate": 0.015,
+    "deliveredRate": 0.872,
+    "avgSmsDeliveryMinutes": 0.4,
+    "byHour": [
+      { "hour": "09:00", "count": 45 },
+      { "hour": "10:00", "count": 68 }
+    ]
+  },
+  "callbacks": {
+    "byOutcome": { "reached": 760, "voicemail": 210, "no_answer": 95, "wrong_number": 6, "other": 9 },
+    "total": 1080,
+    "reachedRate": 0.704,
+    "coverageRate": 0.91
+  },
+  "topTestTypes": [
+    { "testType": "CBC", "count": 350 },
+    { "testType": "CMP", "count": 280 },
+    { "testType": "Lipid Panel", "count": 200 }
   ]
 }
 ```
+
+- `attempted` = sent + delivered + failed (pending and cancelled were never sent).
+- `deliveredRate` is carrier-confirmed delivery. Only SMS gets delivery receipts, so email-only notifications stay `sent` and this rate undercounts them.
+- `byHour` uses the clinic's own timezone (`range.timezone`), based on when each notification was sent.
+- `coverageRate` = share of notified tests (sent or delivered) where staff logged at least one call.
+- `topTestTypes` lists at most 10 types.
+- Any rate is `null` when there is nothing to divide by (e.g. no notifications in the range).
+- Validation errors return 422.
 
 ### Audit Logs
 
