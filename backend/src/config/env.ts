@@ -13,6 +13,7 @@ interface EnvConfig {
   NODE_ENV: 'development' | 'production' | 'test';
   PORT: number;
   LOG_LEVEL: string;
+  PUBLIC_BASE_URL: string; // where providers (Twilio) can reach us, e.g. https://api.clinicnotify.com
 
   // Database
   DATABASE_URL: string;
@@ -114,6 +115,8 @@ const getEnv = (): EnvConfig => {
     NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
     PORT: parseInt(process.env.PORT || '5000', 10),
     LOG_LEVEL: process.env.LOG_LEVEL || 'info',
+    // Empty in local development: Twilio can't reach localhost, so delivery receipts are skipped
+    PUBLIC_BASE_URL: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
 
     DATABASE_URL: process.env.DATABASE_URL || '',
     DB_HOST: process.env.DB_HOST || 'localhost',
@@ -170,6 +173,7 @@ if (process.env.NODE_ENV === 'production') {
     'DATABASE_URL',
     'TWILIO_ACCOUNT_SID',
     'SENDGRID_API_KEY',
+    'PUBLIC_BASE_URL',
   ];
 
   const missingCritical = criticalVars.filter((varName) => !process.env[varName]);
@@ -189,6 +193,9 @@ if (process.env.NODE_ENV === 'production') {
   }
   if (env.ENCRYPTION_ALGORITHM !== 'aes-256-gcm') {
     weak.push('ENCRYPTION_ALGORITHM (only aes-256-gcm is supported)');
+  }
+  if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
+    weak.push('PUBLIC_BASE_URL (must start with https://)');
   }
 
   if (weak.length > 0) {
