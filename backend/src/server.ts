@@ -12,6 +12,7 @@ import notificationRoutes from './routes/notifications';
 import callLogRoutes from './routes/callLogs';
 import webhookRoutes from './routes/webhooks';
 import analyticsRoutes from './routes/analytics';
+import adminRoutes from './routes/admin';
 
 const app: Express = express();
 
@@ -66,6 +67,7 @@ app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/tests', callLogRoutes);
 app.use('/api/v1/webhooks', webhookRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
+app.use('/api/v1/admin', adminRoutes);
 
 // API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
