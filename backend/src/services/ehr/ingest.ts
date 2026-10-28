@@ -35,7 +35,7 @@ export type IngestOutcome =
   | 'no_change' // order exists but is not in a state this event applies to
   | 'unknown_order' // result/cancel for an order we never received
   | 'skipped_no_contact' // order saved, but patient has no phone or email to notify
-  | 'skipped_patient_deleted'; // patient asked for their data to be deleted; we don't re-collect it
+  | 'skipped_patient_deleted'; // safety net: matched a deleted row that still has its real hash (admin deletion replaces the hash, so future orders re-enroll as a new patient)
 
 export interface IngestResult {
   type: EhrEvent['type'];
