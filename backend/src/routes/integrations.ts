@@ -4,6 +4,7 @@ import { authenticate } from '../middleware/auth';
 import { asyncHandler, BadRequestError, NotFoundError } from '../middleware/errorHandler';
 import { EhrAdapter, EhrEvent, EhrParseError } from '../services/ehr/adapter';
 import { mockAdapter } from '../services/ehr/mock';
+import { epicAdapter } from '../services/ehr/epic';
 import { ingestEvents } from '../services/ehr/ingest';
 
 // ============================================
@@ -18,8 +19,9 @@ const router = Router();
 
 const MAX_MESSAGES_PER_REQUEST = 100;
 
-// Epic and Cerner are added here as their adapters are built
+// Cerner is added here once its adapter is built
 const adapters: Partial<Record<string, EhrAdapter>> = {
+  epic: epicAdapter,
   // The mock accepts hand-written test data, so it must never be reachable in production
   ...(env.NODE_ENV !== 'production' && { mock: mockAdapter }),
 };
