@@ -6,6 +6,7 @@ import { logInfo, logError, requestLogger } from './config/logger';
 import { errorHandler, notFoundHandler, asyncHandler } from './middleware/errorHandler';
 import { checkDatabaseConnection, closeDatabase } from './services/database';
 import { startScheduler } from './services/notification/scheduler';
+import { startRetentionJob } from './services/retention';
 import authRoutes from './routes/auth';
 import integrationRoutes from './routes/integrations';
 import notificationRoutes from './routes/notifications';
@@ -106,11 +107,14 @@ if (env.NODE_ENV !== 'test') {
 
   // Sends due patient notifications every minute
   const stopScheduler = startScheduler();
+  // Wipes patient contact info after 90 days without activity (docs/HIPAA.md)
+  const stopRetentionJob = startRetentionJob();
 
   // Graceful shutdown: stop scheduling new sends, stop accepting connections, let in-flight requests finish
   const shutdown = (signal: string) => {
     logInfo(`${signal} received: closing HTTP server`);
     stopScheduler();
+    stopRetentionJob();
     server.close(async (err) => {
       if (err) {
         logError('Error during server shutdown', err);
