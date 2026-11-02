@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import Joi from 'joi';
 import { db } from '../services/database';
 import { auditRequest } from '../services/audit';
+import { wipePatient } from '../services/retention';
 import { authenticate } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 
@@ -113,16 +114,8 @@ router.delete(
       if (!patient) throw NotFoundError('Patient not found');
       if (patient.deleted_at) return; // already deleted: nothing to do, still 204
 
-      const deletedAt = new Date();
-      const wiped = {
-        name_encrypted: null,
-        phone_encrypted: null,
-        email_encrypted: null,
-        // The column is NOT NULL and unique per clinic; a SHA-256 hex digest can never look like this
-        ehr_patient_id_hash: `deleted:${patient.id}`,
-        deleted_at: deletedAt,
-      };
-      await trx('patients').where({ id: patient.id }).update(wiped);
+      // Same fields the 90-day purge wipes (services/retention.ts)
+      const wiped = await wipePatient(trx, patient.id);
 
       const cancelled = await trx('notifications')
         .whereIn('test_id', trx('tests_ordered').select('id').where({ patient_id: patient.id }))
