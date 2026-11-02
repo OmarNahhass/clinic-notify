@@ -77,6 +77,7 @@ export const createPatientWithNotification = async (
 export const serve = (mountPath: string, router: Router) => {
   const app = express();
   app.use(express.json());
+  app.use(express.urlencoded({ extended: true })); // Twilio webhooks post form data
   app.use(mountPath, router);
   app.use(errorHandler);
   const server = app.listen(0);
