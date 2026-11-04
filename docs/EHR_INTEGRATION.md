@@ -1,388 +1,211 @@
 # EHR Integration Guide
 
+How lab orders get from a clinic's EHR into Clinic Notify, and what we do (and refuse to do) with that data.
+
 ## Overview
 
-Clinic Notify integrates with major EHR systems to automatically detect when test results are ready and schedule patient notifications.
+The clinic's EHR, or the interface engine in front of it, **pushes** messages to one webhook per EHR system. An adapter turns each message into a small set of events, and one shared pipeline (`backend/src/services/ehr/ingest.ts`) applies them:
 
-## Supported EHR Systems
+| Event | What happens |
+|-------|--------------|
+| `order_placed` | Find or create the patient (contact info encrypted), save the test order, schedule a notification |
+| `order_resulted` | Mark the test resulted (when, not what) |
+| `order_cancelled` | Mark the test cancelled and cancel its pending notification |
 
-### Phase 1 (MVP)
-- **Epic** (FHIR API) - 44% market share
-- **Cerner/Oracle Health** (HL7 v2) - 22% market share
+The patient is told when to expect a call. The clinic calls with the results. **We never receive, store or send result values.**
 
-### Phase 2
-- eClinicalWorks
-- NextGen Healthcare
-- Athenahealth
+### Status
 
-## Epic Integration
+| System | Format | Status |
+|--------|--------|--------|
+| `mock` | Simple JSON | Built. Development and tests only; disabled in production |
+| `epic` | FHIR R4 (`ServiceRequest`, `DiagnosticReport`, `Patient`) | Built for pushed messages. Not yet tested against an Epic sandbox |
+| `cerner` | HL7 v2 | Not built (returns 404) |
 
-### Setup
+Not built yet: pulling data from Epic's FHIR API with OAuth (`EPIC_CLIENT_ID` / `EPIC_CLIENT_SECRET` / `EPIC_FHIR_URL` are reserved for that). Which route a clinic needs depends on how its Epic integration is set up; we'll settle that during sandbox testing and the first clinic onboarding.
 
-1. **Register with Epic App Orchard**
-   - Go to https://appmarket.epic.com/
-   - Create developer account
-   - Register your app (Clinic Notify)
-   - Request FHIR API access
+## Minimum necessary (HIPAA)
 
-2. **Get Credentials**
-   - Client ID: `YOUR_EPIC_CLIENT_ID`
-   - Client Secret: `YOUR_EPIC_CLIENT_SECRET`
-   - FHIR Endpoint: Usually `https://[instance].epic.com/interconnect-fhir-oauth/api/FHIR/R4/`
+Adapters may only produce: patient contact info (EHR patient id, name, phone, email), test type and code, and timing (ordered, resulted, cancelled). The event types have no field for anything else, so there is nowhere to put it.
 
-3. **Configure in Clinic Notify**
-   ```bash
-   # backend/.env
-   EPIC_CLIENT_ID=YOUR_EPIC_CLIENT_ID
-   EPIC_CLIENT_SECRET=YOUR_EPIC_CLIENT_SECRET
-   EPIC_FHIR_URL=https://[instance].epic.com/interconnect-fhir-oauth/api/FHIR/R4/
-   ```
+- **Never read:** FHIR `Observation`, and a `DiagnosticReport`'s `result`, `conclusion`, `conclusionCode` or `presentedForm`; HL7 `OBX` and `NTE` segments.
+- **Rejected:** the mock adapter rejects unknown fields, so a message carrying a result value fails loudly instead of being stored.
+- **Enforced by tests:** `backend/tests/epic.test.ts` fails if the Epic adapter so much as reads a forbidden field.
+- **Not in messages:** test names never appear in the SMS or email; only clinic staff see them in the dashboard.
 
-4. **Clinic Dashboard Setup**
-   - Clinic admin visits dashboard
-   - Clicks "Connect Epic"
-   - Redirected to Epic OAuth consent screen
-   - Authorizes Clinic Notify to access FHIR data
-   - Returned to dashboard with confirmation
-
-### How It Works
+## The webhook
 
 ```
-Epic EHR
-   │
-   └─> FHIR API (OAuth 2.0)
-        │
-        ├─ GET /Patient/{id}
-        ├─ GET /DiagnosticReport
-        └─ GET /Observation
-        │
-        v
-   Clinic Notify Backend
-        │
-        ├─ Parse FHIR resources
-        ├─ Extract: phone, email, test_type, turnaround_time
-        └─ Create notification
-        │
-        v
-   Patient Notification
-        └─> SMS/Email
+POST /api/v1/integrations/{system}/webhook
+X-API-Key: cn_live_...
+Content-Type: application/json
 ```
 
-### FHIR Resources Used
+- **Auth:** the clinic's API key, shown once at registration. Dashboard logins (JWT) are not accepted here.
+- **Body:** one message, or a JSON array of up to 100.
+- **All or nothing:** every message is parsed before anything is saved. If any message is malformed, the whole request gets a 400 and nothing is stored, so the sender can fix it and resend.
+- **Safe to resend:** a repeated order comes back as `duplicate` and changes nothing. Duplicates still return 200, so the EHR does not keep retrying.
 
-**Patient**
+**Response (200):**
 ```json
 {
-  "resourceType": "Patient",
-  "id": "Z1234567",
-  "telecom": [
-    { "system": "phone", "value": "+14165551234" },
-    { "system": "email", "value": "patient@example.com" }
-  ],
-  "name": [{ "given": ["John"], "family": "Doe" }]
+  "received": 2,
+  "events": 2,
+  "results": [
+    { "type": "order_placed", "ehrOrderId": "eW2yZ0aRsCGbRDdyoKV9x6w3", "outcome": "created",
+      "testOrderId": "6f1c...", "notificationId": "a83b..." },
+    { "type": "order_resulted", "ehrOrderId": "eAB12", "outcome": "unknown_order" }
+  ]
 }
 ```
 
-**ServiceRequest (Test Order)**
+| Outcome | Meaning |
+|---------|---------|
+| `created` | New order saved, plus a notification if we have a phone or email |
+| `duplicate` | Order already known; nothing changed |
+| `updated` | Order marked resulted or cancelled |
+| `no_change` | Order exists but is already resulted or cancelled |
+| `unknown_order` | Result or cancellation for an order we never received |
+| `skipped_no_contact` | Order saved, but the patient has no phone or email |
+| `skipped_patient_deleted` | Matched a deleted patient record; nothing saved |
+
+**Errors:**
+- **`400`:** a malformed message. The error says which message by its index, and the Epic adapter names resources by id only, never by their content.
+- **`401`:** a missing or wrong API key.
+- **`404`:** no adapter for that system.
+
+## Epic (FHIR R4)
+
+Send a single resource or a `Bundle`. Resources are mapped like this:
+
+| Resource | Condition | Event |
+|----------|-----------|-------|
+| `ServiceRequest` | `intent` = `order`, `status` = `active` | `order_placed` |
+| `ServiceRequest` | `status` = `revoked` or `entered-in-error` | `order_cancelled` (time from `meta.lastUpdated`) |
+| `DiagnosticReport` | `status` = `final`, `amended`, `corrected` or `appended`, with `basedOn` a ServiceRequest | `order_resulted` (time from `issued`, else `effective[x]`) |
+| `Patient` | Referenced by a ServiceRequest's `subject` | Contact info for that order |
+| Anything else | | Ignored |
+
+Other statuses (draft, on-hold, completed ServiceRequests; registered, partial, preliminary reports) are ignored, not rejected.
+
+**For `order_placed`, the Bundle must include the `Patient`.** `subject.reference` can be `Patient/{id}`, a full URL ending in `/Patient/{id}`, or a `urn:uuid:` matching the entry's `fullUrl`. The adapter does not call back into Epic.
+
+**What we take from each resource:**
+- **Order id:** `ServiceRequest.id`. A `DiagnosticReport` is matched to it through `basedOn`.
+- **Test type:** `code.text`, else the first coding's `display`.
+- **Test code:** the LOINC code if present, else the first code.
+- **Ordered at:** `authoredOn` (required).
+- **Name:** the `official` name, else the first current one.
+- **Phone:** a `mobile` number first, then `home`. Work and `old` numbers, and numbers whose `period` has ended, are skipped. US numbers without a country code ("(202) 555-0142") are converted to E.164 ("+12025550142"). If no number can be converted, we send by email only.
+- **Email:** the first current `email`.
+
+**Example** (order placed):
 ```json
 {
-  "resourceType": "ServiceRequest",
-  "id": "SR123",
-  "subject": { "reference": "Patient/Z1234567" },
-  "code": {
-    "coding": [{
-      "system": "http://loinc.org",
-      "code": "58410-2",
-      "display": "Complete blood count (CBC)"
-    }]
-  },
-  "authoredOn": "2026-10-04T14:30:00Z",
-  "note": [{ "text": "STAT" }]
+  "resourceType": "Bundle",
+  "type": "collection",
+  "entry": [
+    {
+      "fullUrl": "https://fhir.epic.example/api/FHIR/R4/Patient/eq081-VQEgP8drUUqCWzHfw3",
+      "resource": {
+        "resourceType": "Patient",
+        "id": "eq081-VQEgP8drUUqCWzHfw3",
+        "name": [{ "use": "official", "family": "Doe", "given": ["Jane"] }],
+        "telecom": [
+          { "system": "phone", "value": "(202) 555-0142", "use": "mobile" },
+          { "system": "email", "value": "jane@example.com" }
+        ]
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "ServiceRequest",
+        "id": "eW2yZ0aRsCGbRDdyoKV9x6w3",
+        "status": "active",
+        "intent": "order",
+        "code": {
+          "coding": [{ "system": "http://loinc.org", "code": "57698-3", "display": "Lipid panel with direct LDL" }],
+          "text": "Lipid Panel"
+        },
+        "subject": { "reference": "Patient/eq081-VQEgP8drUUqCWzHfw3" },
+        "authoredOn": "2026-10-20T14:00:00Z"
+      }
+    }
+  ]
 }
 ```
 
-**DiagnosticReport (Result)**
+**Example** (order resulted). Only `status`, `issued` and `basedOn` are read:
 ```json
 {
   "resourceType": "DiagnosticReport",
-  "id": "DR123",
-  "subject": { "reference": "Patient/Z1234567" },
-  "basedOn": [{ "reference": "ServiceRequest/SR123" }],
+  "id": "eDR123",
   "status": "final",
-  "issued": "2026-10-07T10:15:00Z"
+  "basedOn": [{ "reference": "ServiceRequest/eW2yZ0aRsCGbRDdyoKV9x6w3" }],
+  "issued": "2026-10-21T09:30:00Z"
 }
 ```
 
-### Code Example
+## Mock (development)
 
-```typescript
-// backend/src/services/ehr/epic.ts
-import axios from 'axios';
+Hand-written JSON for local testing. It is only available when `NODE_ENV` is not `production`.
 
-class EpicEHRAdapter {
-  private fhirUrl: string;
-  private clientId: string;
-  private clientSecret: string;
-  private accessToken?: string;
-
-  constructor() {
-    this.fhirUrl = process.env.EPIC_FHIR_URL!;
-    this.clientId = process.env.EPIC_CLIENT_ID!;
-    this.clientSecret = process.env.EPIC_CLIENT_SECRET!;
-  }
-
-  // Get access token via OAuth
-  async authenticate(): Promise<string> {
-    const response = await axios.post(`${this.fhirUrl}/../oauth2/token`, {
-      grant_type: 'client_credentials',
-      client_id: this.clientId,
-      client_secret: this.clientSecret,
-    });
-    this.accessToken = response.data.access_token;
-    return this.accessToken;
-  }
-
-  // Fetch patient data
-  async getPatient(patientId: string) {
-    const response = await axios.get(
-      `${this.fhirUrl}/Patient/${patientId}`,
-      { headers: { Authorization: `Bearer ${this.accessToken}` } }
-    );
-    return response.data;
-  }
-
-  // Fetch test results
-  async getTestResults(patientId: string) {
-    const response = await axios.get(
-      `${this.fhirUrl}/DiagnosticReport?subject=Patient/${patientId}`,
-      { headers: { Authorization: `Bearer ${this.accessToken}` } }
-    );
-    return response.data.entry;
-  }
-
-  // Parse and extract notification data
-  parseTestResult(fhirResource: any) {
-    return {
-      patient_id: fhirResource.subject.reference.split('/')[1],
-      test_type: fhirResource.code?.coding[0]?.display || 'Lab Test',
-      completed_at: fhirResource.issued,
-    };
-  }
-}
-
-export default EpicEHRAdapter;
+```json
+{ "type": "order_placed", "orderId": "ORD-1", "testType": "Lipid Panel", "orderedAt": "2026-10-20T14:00:00Z",
+  "turnaroundHours": 44, "patient": { "id": "E1", "name": "Jane Doe", "phone": "+12025550142" } }
+{ "type": "order_resulted",  "orderId": "ORD-1", "resultedAt": "2026-10-21T09:30:00Z" }
+{ "type": "order_cancelled", "orderId": "ORD-1" }
 ```
 
-## Cerner Integration
+Phones must already be E.164. Unknown `type` values are ignored; unknown fields are rejected.
 
-### Setup
+## Patients across orders
 
-1. **Register with Cerner**
-   - Contact your Cerner account manager
-   - Request HL7 v2 access
-   - Get HL7 connection details
+- **Matching:** a patient is matched by a SHA-256 hash of their EHR patient id within the clinic; the raw id is never stored. The same EHR id at two clinics is two separate patients.
+- **Contact updates:** each new order refreshes the contact fields it carries (the EHR is the source of truth). Fields it leaves out are kept.
+- **Deletion:** when a clinic deletes a patient, or after 90 days without activity (`services/retention.ts`), we wipe their contact info and the EHR id hash. A later order for the same person creates a new patient record.
 
-2. **Get Connection Info**
-   - HL7 Host: `hl7.cerner.com`
-   - HL7 Port: `2575` (or custom)
-   - Sending facility: `CLINICNOTIFY`
-   - Receiving facility: `CERNER`
+## When messages are sent
 
-3. **Configure in Clinic Notify**
-   ```bash
-   # backend/.env
-   CERNER_HL7_HOST=hl7.cerner.com
-   CERNER_HL7_PORT=2575
-   CERNER_SENDING_FACILITY=CLINICNOTIFY
-   CERNER_RECEIVING_FACILITY=CERNER
-   ```
+Ingest schedules the notification right away. The scheduler (`services/notification/scheduler.ts`) runs every minute and:
+- **Quiet hours:** holds messages between 9 PM and 8 AM, clinic time.
+- **Too late:** cancels a message whose callback window has already started.
+- **Retries:** retries temporary send failures.
 
-### How It Works
+The expected-ready time comes from the EHR's turnaround if it sends one; otherwise we use `DEFAULT_TURNAROUND_HOURS`.
 
-```
-Cerner EHR
-   │
-   └─> HL7 v2 Message (MLLP protocol)
-        │
-        ├─ ORM^O01 (Order message)
-        │  └─ OBR (Order detail)
-        │  └─ OBX (Observation)
-        │
-        ├─ ORU^R01 (Result message)
-        │  └─ OBX (Observation result)
-        │  └─ NTE (Notes)
-        │
-        v
-   Clinic Notify Backend
-        │
-        ├─ Parse HL7 segments
-        ├─ Extract PID (patient), OBR (test), OBX (result)
-        └─ Create notification
-        │
-        v
-   Patient Notification
-```
-
-### HL7 Message Example
-
-**Order Message (ORM^O01)**
-```
-MSH|^~\&|CERNER|HOSPITAL|CLINICNOTIFY|CLINIC|20261004143000||ORM^O01|MSG123|P|2.5
-PID|||Z1234567||DOE^JOHN||19800101|M
-OBR|1|SR123|DR123|58410-2^Complete blood count (CBC)^LN|R|||20261004|||||||||||F
-```
-
-**Result Message (ORU^R01)**
-```
-MSH|^~\&|CERNER|HOSPITAL|CLINICNOTIFY|CLINIC|20261007101500||ORU^R01|MSG124|P|2.5
-PID|||Z1234567||DOE^JOHN||19800101|M
-OBR|1|SR123|DR123|58410-2^Complete blood count (CBC)^LN|F|||20261004
-OBX|1|NM|5821-4^Leukocytes^LN||7.2|K/uL|4.5-11.0|N|||F
-OBX|2|NM|789-8^Erythrocytes^LN||4.8|M/uL|4.5-5.9|N|||F
-```
-
-### Code Example
-
-```typescript
-// backend/src/services/ehr/cerner.ts
-import net from 'net';
-
-class CernerEHRAdapter {
-  private host: string;
-  private port: number;
-
-  constructor() {
-    this.host = process.env.CERNER_HL7_HOST!;
-    this.port = parseInt(process.env.CERNER_HL7_PORT || '2575');
-  }
-
-  // Connect and listen for HL7 messages
-  async startListener() {
-    const server = net.createServer((socket) => {
-      socket.on('data', (buffer) => {
-        const message = this.parseHL7(buffer.toString());
-        this.handleMessage(message);
-      });
-    });
-
-    server.listen(this.port, () => {
-      console.log(`HL7 listener on port ${this.port}`);
-    });
-  }
-
-  // Parse HL7 v2 message
-  parseHL7(rawMessage: string) {
-    const segments = rawMessage.split('\r');
-    const parsed: any = {};
-
-    segments.forEach((segment) => {
-      const fields = segment.split('|');
-      const segmentType = fields[0];
-
-      if (segmentType === 'PID') {
-        parsed.patient_id = fields[3];
-        parsed.patient_name = fields[5];
-        parsed.patient_phone = fields[13];
-      }
-      if (segmentType === 'OBR') {
-        parsed.order_id = fields[3];
-        parsed.test_code = fields[4];
-        parsed.ordered_date = fields[7];
-      }
-      if (segmentType === 'OBX') {
-        parsed.result_value = fields[5];
-        parsed.result_unit = fields[6];
-      }
-    });
-
-    return parsed;
-  }
-
-  // Handle incoming HL7 message
-  async handleMessage(message: any) {
-    // Extract turnaround time based on test type
-    const turnaroundHours = this.getExpectedTurnaround(message.test_code);
-    const expectedReadyAt = new Date();
-    expectedReadyAt.setHours(expectedReadyAt.getHours() + turnaroundHours);
-
-    // Create notification
-    await createNotification({
-      patient_id: message.patient_id,
-      test_type: message.test_code,
-      expected_ready_at: expectedReadyAt,
-      phone: message.patient_phone,
-      patient_name: message.patient_name,
-    });
-  }
-
-  getExpectedTurnaround(testCode: string): number {
-    const turnaroundMap: { [key: string]: number } = {
-      '58410-2': 24, // CBC
-      '2345-7': 24,  // Glucose
-      '17861-6': 48, // Pathology
-    };
-    return turnaroundMap[testCode] || 48; // Default 48 hours
-  }
-}
-
-export default CernerEHRAdapter;
-```
-
-## Webhook Integration
-
-If your EHR supports webhooks, configure them to push events directly to Clinic Notify:
+## Trying it locally
 
 ```bash
-POST /api/webhooks/ehr
-Content-Type: application/json
-Authorization: Bearer webhook_secret_token
+docker compose up -d                 # Postgres
+cd backend && npm run migrate && npm run dev
 
-{
-  "event": "test_result_ready",
-  "patient_id": "Z1234567",
-  "test_type": "CBC",
-  "result_timestamp": "2026-10-07T10:15:00Z"
-}
+# Register a clinic; the response contains its API key (shown once)
+curl -s -X POST http://localhost:5000/api/v1/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Test Clinic","email":"you@example.com","password":"a-long-test-password"}'
+
+curl -s -X POST http://localhost:5000/api/v1/integrations/mock/webhook \
+  -H 'Content-Type: application/json' -H 'X-API-Key: cn_live_...' \
+  -d '{"type":"order_placed","orderId":"ORD-1","testType":"CBC","orderedAt":"2026-10-20T14:00:00Z","patient":{"id":"E1","phone":"+12025550142"}}'
 ```
 
-## Testing
+Without Twilio and SendGrid credentials, the "sent" SMS or email is printed to the server log instead of sent.
 
-### Local Testing
-```bash
-# Mock Epic FHIR API
-npm run mock:epic
+Automated tests: `cd backend && npm test` (needs Docker running). The adapter and ingest tests are `tests/epic.test.ts` and `tests/ingest.test.ts`.
 
-# Mock Cerner HL7 stream
-npm run mock:cerner
+## Adding an EHR
 
-# Run integration tests
-npm run test:integration
-```
-
-### Sandbox Environment
-- Epic Sandbox: https://sandbox.epic.com
-- Cerner Sandbox: Contact Cerner representative
-
-## Troubleshooting
-
-### Epic OAuth Not Working
-- Verify Client ID/Secret are correct
-- Check FHIR endpoint URL includes `/api/FHIR/R4/`
-- Ensure clinic admin is Epic user (not patient)
-
-### Cerner HL7 Connection Failed
-- Verify host/port in .env
-- Check firewall rules allow outbound port 2575
-- Confirm sending/receiving facilities match Cerner config
-
-### Missing Patient Data
-- Check FHIR resources include required fields (name, contact)
-- Verify HL7 segments have PID with phone/email
-- Enable audit logging to see what data was extracted
+1. **Write the adapter:** create `backend/src/services/ehr/<system>.ts` implementing `EhrAdapter` from `adapter.ts`.
+   - `parseMessage` returns events, or `[]` for messages you don't handle.
+   - Throw `EhrParseError` for malformed input, naming resources by id only.
+   - Read only the fields listed under Minimum necessary.
+2. **Register it** in `backend/src/routes/integrations.ts`.
+3. **Test it** in `backend/tests/<system>.test.ts`. Include a test that fails if a result field is read (see `epic.test.ts`).
 
 ## Resources
 
 - **Epic FHIR:** https://fhir.epic.com
-- **Cerner Integration:** Contact your Cerner representative
-- **HL7 Standard:** http://www.hl7.org/
-- **LOINC Codes:** https://loinc.org/
+- **FHIR R4 ServiceRequest:** https://hl7.org/fhir/R4/servicerequest.html
+- **FHIR R4 DiagnosticReport:** https://hl7.org/fhir/R4/diagnosticreport.html
+- **LOINC:** https://loinc.org
