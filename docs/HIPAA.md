@@ -7,13 +7,13 @@ Clinic Notify is designed to be HIPAA-compliant. This document outlines our secu
 ## Data Handling
 
 ### What We Store (Minimal)
-- Patient phone number
-- Patient email address
-- Patient name (first/last)
-- Test type (e.g., "Complete Blood Count")
-- Ordered date/time
-- Expected delivery date/time
-- Notification status (scheduled, delivered, failed)
+- **Patient contact info:** phone number, email address and name, each encrypted.
+- **EHR patient id:** only as a keyed hash, used to recognize the same patient on the next order. The raw id is never stored.
+- **Test order:** the EHR order id, test type (e.g. "Complete Blood Count"), ordered time, and expected-ready and resulted times.
+- **Notifications:** status (pending, sent, delivered, failed, cancelled), channels, send times and the callback window.
+- **Callback outcomes:** reached, voicemail, no answer, wrong number or other. Never notes.
+
+Test types are shown to clinic staff only. Patient messages never name the test.
 
 ### What We DO NOT Store
 - ❌ Test results or values
@@ -28,17 +28,10 @@ Clinic Notify is designed to be HIPAA-compliant. This document outlines our secu
 ## Security Controls
 
 ### Encryption at Rest
-- **Algorithm:** AES-256-CBC
-- **Key Management:** AWS Secrets Manager
-- **PHI Fields:** phone, email, patient_name all encrypted in database
-- **Database:** PostgreSQL with `pgcrypto` extension
-
-```sql
--- Example: Encrypted patient phone
-SELECT email, decrypt(phone, encryption_key) as phone 
-FROM patients 
-WHERE clinic_id = '...'
-```
+- **Algorithm:** AES-256-GCM, which also detects tampering. Each value gets a fresh random IV.
+- **Where:** in the application, before data reaches the database. The database only ever holds ciphertext for the patient's name, phone and email, so a database dump or backup alone doesn't reveal them.
+- **Identifiers:** EHR patient ids are stored as an HMAC-SHA256 hash with a secret key, not encrypted, so they can be matched but not read back.
+- **Key Management:** `ENCRYPTION_KEY`, from AWS Secrets Manager in production. Losing the key means losing access to the encrypted data, so it must be backed up securely.
 
 ### Encryption in Transit
 - **Protocol:** TLS 1.2+
@@ -47,29 +40,46 @@ WHERE clinic_id = '...'
 - **HSTS:** HTTP Strict-Transport-Security enabled
 
 ### Access Control
-- **Authentication:** JWT tokens (7-day expiry) + API keys
-- **Role-Based:** Clinic Admin, Clinic Staff, System Admin
-- **Clinic Isolation:** Each clinic only sees their own data
-- **Rate Limiting:** 100 requests/15min (prevents enumeration attacks)
+- **Authentication:**
+  - **Dashboard logins:** JWT, 7-day expiry, HS256 only.
+  - **EHR systems:** API keys. Only a hash of each key is stored.
+  - **Passwords:** hashed with bcrypt.
+- **Accounts:** one login per clinic. There are no separate staff roles yet, so everyone with the clinic's login has the same access.
+- **Clinic Isolation:** each clinic only sees its own data. Another clinic's records return the same "not found" as records that don't exist.
+- **Masking:** the dashboard API masks phone numbers and emails (`***-***-0142`) and never returns patient names.
+- **Rate Limiting:**
+  - **Login:** 10 failed attempts per 15 minutes per IP.
+  - **Registration:** 5 per hour per IP.
+- **Provider webhooks:** Twilio callbacks must carry a valid signature.
 
 ### Audit Logging
-Every access to PHI is logged:
+Every read and change of PHI is logged. That covers:
+- staff viewing notifications or the audit log
+- EHR messages creating or updating patients
+- the scheduler reading contact info to send a message
+- deletions and the 90-day purge
+
+Each change is recorded together with the change itself, so a change can't exist without its audit record.
 
 ```json
 {
-  "timestamp": "2026-10-05T12:00:00Z",
-  "user_id": "user_123",
+  "occurredAt": "2026-10-05T12:00:00.000Z",
+  "actorType": "system",
+  "actorId": "notification-scheduler",
   "action": "read",
-  "resource_type": "patient",
-  "resource_id": "pat_123",
-  "fields_accessed": ["phone", "email"],
-  "status": "success",
-  "ip_address": "192.168.1.100",
-  "user_agent": "Mozilla/5.0..."
+  "resource": "patient",
+  "resourceId": "91d2...",
+  "newValue": { "purpose": "send_notification", "notification_id": "a83b..." },
+  "ipAddress": null
 }
 ```
 
-**Retention:** 6 years minimum (per HIPAA)
+- **Redacted when written:** PHI fields appear only as `"[encrypted]"` and secrets as `"[redacted]"`. The log shows that a field changed, never its value.
+- **Append-only:** a database trigger blocks any update or delete of audit rows.
+- **Two copies:** each record goes to the `audit_trail` table and, in production, to `logs/audit.log`. That log starts a new file every 50 MB, and old files are never deleted.
+- **Clinic access:** clinics can view their own trail through `GET /api/v1/admin/audit-logs`.
+
+**Retention:** 6 years minimum (per HIPAA). Audit records are never purged.
 
 ### Intrusion Detection
 - **Monitoring:** CloudWatch logs + alarms
@@ -134,12 +144,12 @@ If we discover a breach:
 ### Before Going Live
 
 - [ ] **Encryption:** AES-256 for all PHI fields
-- [ ] **Access Control:** Role-based permissions enforced
+- [ ] **Access Control:** Each clinic isolated to its own data (per-staff roles planned)
 - [ ] **Audit Logs:** All reads/writes logged (6-year retention)
 - [ ] **Authentication:** JWT + API keys (no plain text)
 - [ ] **TLS:** All traffic encrypted (1.2+)
-- [ ] **Password Policy:** Min 12 chars, complexity requirements
-- [ ] **Data Retention:** 90-day purge after notification complete
+- [ ] **Password Policy:** 12–72 characters, bcrypt-hashed, login rate-limited
+- [ ] **Data Retention:** Contact info purged after 90 days without activity
 - [ ] **BAA Signed:** Legal agreement in place
 - [ ] **Incident Response:** On-call team + playbook
 - [ ] **Annual Audit:** Security audit completed
@@ -156,34 +166,29 @@ If we discover a breach:
 
 ## Data Deletion & Retention
 
-### Automatic Deletion
-```
-Event: Notification completed/failed
-Trigger: 90 days after status = "delivered" or "failed"
-Action: Permanently delete all PHI for that notification
-  - phone number (decrypt first, then delete)
-  - email address
-  - patient name
-  - encrypted fields
-```
+### What deletion removes
+Both automatic and manual deletion wipe the same fields:
+- the patient's name, phone and email
+- the hashed EHR patient id
+
+The patient is then marked deleted, and any pending notification for them is cancelled.
+
+**What's kept:** test orders, notification history and callback outcomes. They're kept for the clinic's analytics, and without contact info or the EHR id they no longer identify anyone. Audit logs are NOT deleted (required by HIPAA); every deletion is itself audited.
+
+Deletion is not an opt-out. If the EHR sends a new order for the same person later, they're enrolled again as a new patient.
+
+### Automatic Deletion (90 days)
+A background job (every 6 hours) purges a patient once nothing has happened for them in 90 days. That means no pending notification, and no test order, notification change, callback or contact update in that time. A patient with a new order keeps their contact info until 90 days after that order is finished.
 
 ### Manual Deletion
-Clinics can request deletion anytime via API:
+Clinics can delete a patient at any time from the dashboard, using their dashboard login:
 
 ```bash
-DELETE /api/admin/patients/{patient_id}
-Authorization: Bearer clinic_api_key
+DELETE /api/v1/admin/patients/{patient_id}
+Authorization: Bearer <dashboard login token>
 
-# Response: 
-{
-  "patient_id": "pat_123",
-  "deleted_at": "2026-10-05T12:00:00Z",
-  "records_deleted": 45,
-  "audit_log_retained": true
-}
+# Response: 204 No Content (also if the patient was already deleted)
 ```
-
-Audit logs are NOT deleted (required by HIPAA).
 
 ## Compliance Checklist for Clinics
 
@@ -215,10 +220,10 @@ Clinic Notify uses these vendors (all HIPAA-compliant):
 ## Frequently Asked Questions
 
 **Q: Do you encrypt patient names?**
-Yes. All PHI fields encrypted at rest with AES-256.
+Yes. Name, phone and email are encrypted with AES-256-GCM before they reach the database.
 
 **Q: How long do you keep data?**
-90 days after notification delivered, then automatic deletion. Audit logs kept 6 years.
+Patient contact info is deleted after 90 days without activity, or any time you delete the patient. Audit logs are kept 6 years.
 
 **Q: What if there's a data breach?**
 We notify you within 48 hours and provide a forensic report within 60 days.

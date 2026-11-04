@@ -161,7 +161,7 @@ Phones must already be E.164. Unknown `type` values are ignored; unknown fields 
 
 ## Patients across orders
 
-- **Matching:** a patient is matched by a SHA-256 hash of their EHR patient id within the clinic; the raw id is never stored. The same EHR id at two clinics is two separate patients.
+- **Matching:** a patient is matched by a keyed hash (HMAC-SHA256) of their EHR patient id within the clinic; the raw id is never stored. The same EHR id at two clinics is two separate patients.
 - **Contact updates:** each new order refreshes the contact fields it carries (the EHR is the source of truth). Fields it leaves out are kept.
 - **Deletion:** when a clinic deletes a patient, or after 90 days without activity (`services/retention.ts`), we wipe their contact info and the EHR id hash. A later order for the same person creates a new patient record.
 
