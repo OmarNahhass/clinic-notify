@@ -372,7 +372,12 @@ Every error has the same shape:
 | 500 | `internal_error` | Unexpected server error. Internals are never exposed outside development |
 
 - **Same 404 for another clinic's records:** a record that belongs to another clinic gets the same `404` as one that doesn't exist, so ids can't be probed.
-- **Development only:** responses also include `details` (per-field validation errors) and `stack`.
+- **Field errors:** `422` responses include `details`, the list of fields that failed and why:
+  ```json
+  "details": [{ "field": "password", "message": "\"password\" length must be at least 12 characters long" }]
+  ```
+  The submitted values are never echoed back.
+- **Development only:** responses also include `stack`.
 
 ## Rate limits
 

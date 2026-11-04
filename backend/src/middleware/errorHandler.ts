@@ -46,6 +46,18 @@ export const TooManyRequestsError = (message: string = 'Too many requests') =>
 export const InternalServerError = (message: string = 'Internal server error') =>
   new AppError(500, message, 'internal_error');
 
+// Joi messages name the field and the rule, not the submitted value, except pattern rules:
+//   '"phone" with value "202-555-0142" fails to match the required pattern: ...'
+// That value could be PHI (a phone number or email), so it is cut before a message leaves the server.
+// Greedy on purpose: cut up to the LAST rule phrase, in case the value itself contains one.
+export const scrubValidationMessage = (message: string): string =>
+  message.replace(/ with value [\s\S]* (fails to match|matches the inverted)/, ' $1');
+
+const scrubDetail = (detail: unknown) =>
+  detail && typeof detail === 'object' && typeof (detail as any).message === 'string'
+    ? { ...detail, message: scrubValidationMessage((detail as any).message) }
+    : detail;
+
 // ============================================
 // GLOBAL ERROR HANDLER MIDDLEWARE
 // ============================================
@@ -114,10 +126,16 @@ export const errorHandler = (
     timestamp: new Date().toISOString(),
   };
 
-  // Include details in development mode
+  // Field-level details of client errors (which field failed which rule) are returned everywhere,
+  // so the dashboard can show them next to the right input
+  if (details && statusCode < 500) {
+    response.details = Array.isArray(details) ? details.map(scrubDetail) : details;
+  }
+
+  // Internals only in development
   if (env.NODE_ENV === 'development') {
     response.stack = err.stack;
-    if (details) {
+    if (details && statusCode >= 500) {
       response.details = details;
     }
   }
