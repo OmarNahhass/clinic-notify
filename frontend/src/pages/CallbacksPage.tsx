@@ -7,6 +7,7 @@ import {
   Notification, NOTIFICATION_STATUSES, NotificationStatus,
 } from '../api/notifications';
 import { useSession } from '../auth/session';
+import { DeletePatientDialog } from '../components/DeletePatientDialog';
 import { Alert, Button, SelectField } from '../components/ui';
 import { addDays, dayRange, formatDateTime, formatDayLabel, formatTime, todayIn } from '../utils/clinicTime';
 
@@ -45,6 +46,8 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
   // Two steps on purpose: call logs can't be edited, so a stray click must not record anything
   const [outcome, setOutcome] = useState<CallOutcome | ''>('');
   const [showHistory, setShowHistory] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const hasContactInfo = !!item.patient.phoneMasked || !!item.patient.emailMasked; // none = already deleted
 
   const save = useMutation({
     mutationFn: (value: CallOutcome) => logCall(item.test.id, value),
@@ -108,6 +111,14 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
         </form>
       </div>
       {save.isError && <div className="mt-3"><Alert>The call wasn't saved. {toApiError(save.error).message}</Alert></div>}
+      {hasContactInfo ? (
+        <button type="button" className="mt-2 text-xs text-slate-500 hover:text-red-700 hover:underline" onClick={() => setConfirmingDelete(true)}>
+          Delete patient data
+        </button>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">Patient data deleted</p>
+      )}
+      {confirmingDelete && <DeletePatientDialog item={item} onClose={() => setConfirmingDelete(false)} />}
     </li>
   );
 };

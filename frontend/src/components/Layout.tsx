@@ -2,8 +2,12 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useSession } from '../auth/session';
 import { Button } from './ui';
 
-// Shell for signed-in pages. Screens are added to NAV as they are built.
-const NAV = [{ to: '/', label: 'Callbacks' }];
+// Shell for signed-in pages
+const NAV = [
+  { to: '/', label: 'Callbacks' },
+  { to: '/analytics', label: 'Analytics' },
+  { to: '/audit-log', label: 'Audit log' },
+];
 
 export const Layout = () => {
   const { clinic, signOut } = useSession();

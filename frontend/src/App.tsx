@@ -1,10 +1,14 @@
-import { ReactNode } from 'react';
+import { lazy, ReactNode, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './auth/session';
 import { Layout } from './components/Layout';
+import { AuditLogPage } from './pages/AuditLogPage';
 import { CallbacksPage } from './pages/CallbacksPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+
+// The charting library is large, so it only loads for the page that uses it
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
 
 const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading…</div>;
 
@@ -30,6 +34,8 @@ export const App = () => (
       <Route path="/register" element={<SignedOutOnly><RegisterPage /></SignedOutOnly>} />
       <Route element={<RequireSession><Layout /></RequireSession>}>
         <Route index element={<CallbacksPage />} />
+        <Route path="analytics" element={<Suspense fallback={<Loading />}><AnalyticsPage /></Suspense>} />
+        <Route path="audit-log" element={<AuditLogPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

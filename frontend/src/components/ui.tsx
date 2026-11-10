@@ -6,7 +6,7 @@ export const Button = ({ className = '', variant = 'primary', ...props }:
   ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' }) => {
   const styles = {
     primary: 'bg-teal-700 text-white hover:bg-teal-800 disabled:bg-teal-700/60',
-    secondary: 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50',
+    secondary: 'bg-white text-slate-800 ring-1 ring-inset ring-slate-300 hover:bg-slate-50 disabled:text-slate-400 disabled:hover:bg-white',
     danger: 'bg-red-700 text-white hover:bg-red-800 disabled:bg-red-700/60',
   }[variant];
   return (
