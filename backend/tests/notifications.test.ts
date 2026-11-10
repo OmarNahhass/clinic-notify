@@ -56,6 +56,23 @@ describe('notification routes (/api/v1/notifications)', () => {
     expect(page2.body.items).toHaveLength(1);
   });
 
+  it('includes the most recent call for the test, or null if none', async () => {
+    const called = await seed('sent', '2026-10-20T18:00:00Z');
+    const notCalled = await seed('sent', '2026-10-21T18:00:00Z');
+    await db('call_logs').insert([
+      { clinic_id: clinicId, test_id: called.testId, call_time: T('2026-10-20T19:00:00Z'), outcome: 'no_answer' },
+      { clinic_id: clinicId, test_id: called.testId, call_time: T('2026-10-20T20:00:00Z'), outcome: 'reached' },
+    ]);
+
+    const { body } = await get('/');
+    expect(body.items[0].lastCall.outcome).toBe('reached');
+    expect(new Date(body.items[0].lastCall.callTime).toISOString()).toBe('2026-10-20T20:00:00.000Z');
+    expect(body.items[1].lastCall).toBeNull();
+
+    expect((await get(`/${called.notificationId}`)).body.notification.lastCall.outcome).toBe('reached');
+    expect((await get(`/${notCalled.notificationId}`)).body.notification.lastCall).toBeNull();
+  });
+
   it('only shows the caller\'s own clinic, with the same 404 for others\' ids', async () => {
     const other = await createClinic();
     const { notificationId } = await seed('sent', '2026-10-20T18:00:00Z', other.id);

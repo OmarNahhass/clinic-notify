@@ -31,6 +31,9 @@ const NOTIFICATION_COLUMNS = [
   'n.callback_window_start', 'n.callback_window_end', 'n.created_at',
   't.id as test_id', 't.ehr_order_id', 't.test_type', 't.ordered_at', 't.expected_ready_at', 't.status as test_status',
   'p.id as patient_id', 'p.phone_encrypted', 'p.email_encrypted', 'p.preferred_channel',
+  // Latest staff callback, so the dashboard can show who has been called without a request per row
+  db.raw(`(SELECT json_build_object('outcome', c.outcome, 'callTime', c.call_time) FROM call_logs c
+    WHERE c.test_id = t.id ORDER BY c.call_time DESC LIMIT 1) AS last_call`),
 ];
 
 const baseQuery = (clinicId: string) =>
@@ -50,6 +53,7 @@ const toResponse = (row: any) => ({
   deliveredAt: row.delivered_at,
   callbackWindow: { start: row.callback_window_start, end: row.callback_window_end },
   createdAt: row.created_at,
+  lastCall: row.last_call ?? null,
   test: {
     id: row.test_id,
     ehrOrderId: row.ehr_order_id,

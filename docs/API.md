@@ -160,6 +160,7 @@ Lists the clinic's notifications, ordered by callback window start.
       "deliveredAt": "2026-10-07T14:00:09.000Z",
       "callbackWindow": { "start": "2026-10-08T14:00:00.000Z", "end": "2026-10-08T16:00:00.000Z" },
       "createdAt": "2026-10-07T13:59:58.000Z",
+      "lastCall": { "outcome": "voicemail", "callTime": "2026-10-08T14:20:00+00:00" },
       "test": {
         "id": "6f1c...",
         "ehrOrderId": "ORD-1",
@@ -185,6 +186,7 @@ Lists the clinic's notifications, ordered by callback window start.
 
 - **Masked contact info:** phone and email are always masked, and the patient's name is never returned. Staff look the patient up in the EHR by `ehrOrderId`.
 - **Test type:** `testType` is shown to clinic staff only. It never appears in patient messages.
+- **Last call:** `lastCall` is the most recent staff callback logged for this test, or `null` if there is none.
 
 ### GET /notifications/{id}
 Returns `{ "notification": { ... } }`, same shape as a list item. Returns `404` if it doesn't exist or belongs to another clinic.
