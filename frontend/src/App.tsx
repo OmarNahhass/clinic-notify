@@ -2,6 +2,7 @@ import { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useSession } from './auth/session';
 import { Layout } from './components/Layout';
+import { CallbacksPage } from './pages/CallbacksPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 
@@ -22,19 +23,13 @@ const SignedOutOnly = ({ children }: { children: ReactNode }) => {
   return status === 'signed-in' ? <Navigate to="/" replace /> : <>{children}</>;
 };
 
-// Placeholder until the callbacks screen is built
-const Home = () => {
-  const { clinic } = useSession();
-  return <h1 className="text-xl font-semibold">Welcome, {clinic?.name}</h1>;
-};
-
 export const App = () => (
   <BrowserRouter>
     <Routes>
       <Route path="/login" element={<SignedOutOnly><LoginPage /></SignedOutOnly>} />
       <Route path="/register" element={<SignedOutOnly><RegisterPage /></SignedOutOnly>} />
       <Route element={<RequireSession><Layout /></RequireSession>}>
-        <Route index element={<Home />} />
+        <Route index element={<CallbacksPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

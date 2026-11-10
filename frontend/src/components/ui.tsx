@@ -1,4 +1,4 @@
-import { ButtonHTMLAttributes, forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import { ButtonHTMLAttributes, forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, useId } from 'react';
 
 // Small shared building blocks so every screen looks and behaves the same
 
@@ -30,7 +30,8 @@ const fieldClass = (error?: string) =>
 
 export const TextField = forwardRef<HTMLInputElement, FieldProps & InputHTMLAttributes<HTMLInputElement>>(
   ({ label, error, hint, id, ...props }, ref) => {
-    const inputId = id ?? props.name;
+    const generatedId = useId(); // so the label is always tied to its input, even without a name
+    const inputId = id ?? props.name ?? generatedId;
     return (
       <div>
         <label htmlFor={inputId} className="block text-sm font-medium text-slate-700">{label}</label>
@@ -45,7 +46,8 @@ export const TextField = forwardRef<HTMLInputElement, FieldProps & InputHTMLAttr
 
 export const SelectField = forwardRef<HTMLSelectElement, FieldProps & SelectHTMLAttributes<HTMLSelectElement>>(
   ({ label, error, hint, id, children, ...props }, ref) => {
-    const selectId = id ?? props.name;
+    const generatedId = useId();
+    const selectId = id ?? props.name ?? generatedId;
     return (
       <div>
         <label htmlFor={selectId} className="block text-sm font-medium text-slate-700">{label}</label>
