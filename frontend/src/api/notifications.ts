@@ -41,6 +41,7 @@ export interface Notification {
     phoneMasked: string | null;
     emailMasked: string | null;
     preferredChannel: 'sms' | 'email' | 'both';
+    smsOptedOut: boolean; // replied STOP: no more texts to this number
   };
 }
 

@@ -70,10 +70,16 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
           <p className="text-sm text-slate-600">
             Order <span className="font-mono text-slate-800">{item.test.ehrOrderId}</span>
             {item.patient.phoneMasked && <> · {item.patient.phoneMasked}</>}
+            {item.patient.smsOptedOut && (
+              <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900">Opted out of texts</span>
+            )}
             {item.patient.emailMasked && <> · {item.patient.emailMasked}</>}
           </p>
           {item.status === 'failed' && (
             <p className="text-xs text-red-700">The patient did not get this message{item.lastError ? ` (${item.lastError})` : ''}.</p>
+          )}
+          {item.status === 'cancelled' && item.patient.smsOptedOut && !item.patient.emailMasked && (
+            <p className="text-xs text-amber-900">No message sent: the patient replied STOP to texts. Call them directly.</p>
           )}
           {item.lastCall ? (
             <p className="text-xs text-slate-600">
