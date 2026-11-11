@@ -1,210 +1,115 @@
 # Clinic Notify
 
-**Standardized patient notification system for medical clinics.** Clinics know when results will be ready. Patients know when to expect the call.
+**Tells patients when to expect the call about their lab results.** When a lab test is ordered, Clinic Notify texts or emails the patient the day results should be ready and the window when the clinic will call. Fewer "are my results in yet?" calls, and staff get a callback list with outcomes tracked.
 
-## Problem
+## How it works
 
-Medical Offices provide unambiguos call times to patients regarding wait times, and appointment dates/
-
-## Solution
-
-Clinic Notify integrates with medical EHRs (Epic, Cerner, eClinicalWorks) to:
-
-1. **Predict when test results will be ready** based on test type and lab processing time
-2. **Schedule staff callbacks** intelligently and batch them
-3. **Notify patients proactively** with exact callback windows (e.g., "Oct 7, 10 AM - 12 PM")
-4. **Reduce inbound calls** — patients know when to expect contact
-5. **Improve satisfaction** — transparent, clear communication
+1. **Order comes in.** The clinic's EHR sends the lab order to Clinic Notify (Epic FHIR adapter today; a mock adapter for development).
+2. **Callback window.** We estimate when results will be ready and pick a callback window in the clinic's timezone.
+3. **Patient is told.** One SMS and/or email with the clinic name, the day results are expected and the callback window. It **never names the test**, and never contains results.
+4. **Staff call.** The dashboard lists each day's callbacks with masked phone numbers; staff log the outcome (reached, voicemail, ...).
 
 ## Features
 
-### For Clinics
+- **Patient messages:** SMS (Twilio) and email (SendGrid), held during quiet hours (9 PM to 8 AM clinic time), retried on temporary failures, delivery receipts from Twilio. Patients who reply STOP are never texted again.
+- **Dashboard:**
+  - **Callbacks:** each day's callbacks, with call logging
+  - **Analytics:** delivery and callback rates
+  - **Audit log:** the clinic's HIPAA trail
+  - **Settings:** change the password, replace the API key
+  - **Patient deletion**
+- **EHR integration:** a webhook per EHR system, authenticated with the clinic's API key. See [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md).
+- **HIPAA safeguards:**
+  - **Encryption:** contact info is encrypted in the application (AES-256-GCM).
+  - **Audit trail:** every read and change of patient data is recorded, and records can't be changed or deleted.
+  - **Retention:** contact info is purged after 90 days without activity.
+  - **Minimum necessary:** we never receive or store test results.
 
-- **Dashboard:** Manage test schedules, batch notifications, view real-time status
-- **EHR Integration:** Connect Epic, Cerner, or other systems via OAuth + FHIR
-- **Scheduling:** Auto-batches callbacks, suggests optimal call times
-- **Analytics:** Track callback success rate, missed notifications, patient feedback
-- **HIPAA Compliant:** Minimal data access, encrypted storage, full audit logs
+## Tech stack
 
-### For Patients
+| Part | Built with |
+|------|------------|
+| API | Node.js, TypeScript, Express, Knex, PostgreSQL 16 |
+| Dashboard | React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
+| Messaging | Twilio (SMS), SendGrid (email) |
+| Tests | Jest against a real Postgres (backend) |
+| Deployment | Docker images for the API and the dashboard; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
-- **SMS Notification:** "Your [TestName] results will be ready by Oct 7. We'll call you between 10 AM - 12 PM."
-- **Email:** Detailed info + link to secure portal
-- **Portal Integration:** Real-time status updates in existing patient portals
-- **Confirmation:** Reply to confirm receipt, reschedule if needed
-
-## Tech Stack
-
-### Backend
-
-- **Runtime:** Node.js + TypeScript
-- **Framework:** Express.js
-- **Database:** PostgreSQL (HIPAA-compliant)
-- **EHR Integration:** HL7 FHIR (Epic), HL7 v2 (Cerner)
-- **Messaging:** Twilio (SMS), SendGrid (Email)
-- **Deployment:** Docker + AWS ECS
-
-### Frontend
-
-- **Framework:** React + TypeScript
-- **UI Library:** Tailwind CSS
-- **State Management:** React Query
-- **Charts:** Recharts
-
-### Infrastructure
-
-- **Database:** AWS RDS PostgreSQL (encrypted, automated backups)
-- **Backend:** AWS ECS (containerized)
-- **Frontend:** Vercel (static hosting)
-- **Secrets:** AWS Secrets Manager
-
-## Project Structure
+## Project layout
 
 ```
-clinic-notify/
-├── backend/
-│   ├── src/
-│   │   ├── server.ts              # Express server entry point
-│   │   ├── middleware/
-│   │   │   ├── auth.ts            # JWT + API key validation
-│   │   │   ├── hipaa.ts           # HIPAA compliance (encryption, logging)
-│   │   │   └── errorHandler.ts
-│   │   ├── routes/
-│   │   │   ├── auth.ts            # Clinic signup/login, API keys
-│   │   │   ├── integrations.ts    # EHR setup + webhook handlers
-│   │   │   ├── notifications.ts   # Schedule, send, track notifications
-│   │   │   ├── analytics.ts       # Dashboard analytics
-│   │   │   └── admin.ts           # HIPAA audit logs, data management
-│   │   ├── services/
-│   │   │   ├── ehr/
-│   │   │   │   ├── epic.ts        # Epic FHIR integration
-│   │   │   │   ├── cerner.ts      # Cerner HL7 v2 integration
-│   │   │   │   └── adapter.ts     # Abstract EHR interface
-│   │   │   ├── notification/
-│   │   │   │   ├── scheduler.ts   # Schedule callbacks
-│   │   │   │   ├── twilio.ts      # SMS service
-│   │   │   │   ├── sendgrid.ts    # Email service
-│   │   │   │   └── tracker.ts     # Delivery status
-│   │   │   ├── database.ts        # PostgreSQL connection + queries
-│   │   │   └── crypto.ts          # PHI encryption/decryption
-│   │   ├── models/
-│   │   │   ├── Clinic.ts
-│   │   │   ├── Patient.ts
-│   │   │   ├── TestOrder.ts
-│   │   │   └── Notification.ts
-│   │   └── config/
-│   │       ├── env.ts             # Environment variables
-│   │       └── logger.ts          # Structured logging (audit trail)
-│   ├── package.json
-│   ├── tsconfig.json
-│   ├── .env.example
-│   └── docker/
-│       ├── Dockerfile
-│       └── docker-compose.yml
-├── frontend/
-│   ├── src/
-│   │   ├── index.tsx
-│   │   ├── pages/
-│   │   │   ├── Dashboard.tsx      # Main clinic dashboard
-│   │   │   ├── Onboarding.tsx     # EHR setup flow
-│   │   │   ├── Analytics.tsx      # Call success rates, timing
-│   │   │   └── AuditLogs.tsx      # HIPAA audit trail
-│   │   ├── components/
-│   │   │   ├── ScheduleForm.tsx   # Test schedule input
-│   │   │   ├── NotificationCard.tsx
-│   │   │   ├── StatusTable.tsx    # Patient notification status
-│   │   │   └── charts/
-│   │   │       ├── CallTimings.tsx
-│   │   │       └── SuccessRate.tsx
-│   │   └── api/                   # API client
-│   │       └── client.ts
-│   ├── package.json
-│   ├── tailwind.config.js
-│   └── .env.example
-├── docs/
-│   ├── API.md                     # API documentation
-│   ├── HIPAA.md                   # HIPAA compliance guide
-│   ├── EHR_INTEGRATION.md         # How to integrate with Epic, Cerner
-│   ├── DEPLOYMENT.md              # AWS deployment steps
-│   └── BAA_TEMPLATE.md            # Business Associate Agreement
-├── .gitignore
-└── docker-compose.yml             # Local dev environment
+backend/
+  src/
+    server.ts            Express app, background jobs
+    config/              Environment settings, logging
+    database/            Knex config and migrations
+    middleware/          Authentication, error handling
+    models/              Row shapes and conversions (Clinic, Patient, TestOrder, Notification)
+    routes/              auth, integrations, notifications, callLogs, analytics, admin, webhooks
+    services/
+      ehr/               Adapter interface, Epic FHIR adapter, mock adapter, ingest pipeline
+      notification/      Scheduler, message text, Twilio/SendGrid senders, callback windows
+      audit.ts           HIPAA audit trail
+      crypto.ts          Encryption and keyed hashing
+      retention.ts       90-day purge
+      smsOptOut.ts       STOP / START handling
+  tests/                 Jest tests (need Postgres running)
+  Dockerfile
+frontend/
+  src/
+    pages/               Callbacks, Analytics, Audit log, Settings, Login, Register, password reset
+    components/          Layout, form controls, dialogs
+    api/                 API client and typed calls
+    auth/                Session, idle logout
+  Dockerfile, nginx.conf.template
+docs/                    API.md, EHR_INTEGRATION.md, HIPAA.md, DEPLOYMENT.md
+docker-compose.yml               Postgres for local development
+docker-compose.prod-local.yml    Production images, run locally before a release
 ```
 
-## Getting Started
+## Running it locally
 
-### Prerequisites
+Needs Node.js 18+ (22 recommended) and Docker Desktop. No Twilio or SendGrid account is needed: without credentials, messages are printed to the API log instead of sent.
 
-- Node.js 18+
-- PostgreSQL 13+
-- Docker + Docker Compose (optional, for local development)
-- Twilio account (SMS)
-- SendGrid account (Email)
-- AWS account (deployment)
-
-### Local Development
-
-1. **Clone the repo**
-
+1. **Start Postgres**
    ```bash
-   git clone https://github.com/yourusername/clinic-notify.git
-   cd clinic-notify
+   docker compose up -d postgres
    ```
-
-2. **Set up backend**
-
+2. **API** (http://localhost:5000)
    ```bash
    cd backend
    npm install
-   cp .env.example .env
-   # Fill in .env with your credentials
+   cp .env.example .env     # then set JWT_SECRET and ENCRYPTION_KEY; the file says how to generate them
+   npm run migrate
    npm run dev
    ```
-
-3. **Set up frontend**
-
+3. **Dashboard** (http://localhost:3000)
    ```bash
-   cd ../frontend
+   cd frontend
    npm install
-   cp .env.example .env
-   npm start
+   cp .env.example .env.local
+   npm run dev
    ```
-
-4. **Set up database**
-
+4. **Create an account** at http://localhost:3000/register and keep the API key it shows.
+5. **Send a test order** as if from an EHR. Orders only arrive this way; there is no manual entry.
    ```bash
-   docker-compose up -d postgres
-   npm run migrate
+   curl -X POST http://localhost:5000/api/v1/integrations/mock/webhook \
+     -H 'Content-Type: application/json' -H 'X-API-Key: cn_live_...' \
+     -d '{"type":"order_placed","orderId":"ORD-1","testType":"CBC","orderedAt":"2026-10-20T14:00:00Z","patient":{"id":"E1","phone":"+12025550142"}}'
    ```
+   Within a minute the scheduler "sends" the text (look in the API log), and the callback shows up on the day of its window.
 
-5. **Test the integration**
-   - Dashboard: http://localhost:3000
-   - API: http://localhost:5000
+**Tests:** `cd backend && npm test` (Docker must be running; tests use their own `clinic_notify_test` database).
 
-## HIPAA & Compliance
+**Never put real patient data in a local database.**
 
-**Data Access:**
+## Documentation
 
-- ✅ Patient phone, email, test type, turnaround time
-- ❌ Test results, diagnoses, medications, SSN
-
-**Security:**
-
-- All PHI encrypted at rest (AES-256)
-- TLS 1.2+ in transit
-- Audit logs for every read/write
-- 90-day data retention (then purged)
-
-**Legal:**
-
-- Business Associate Agreement required
-- Liability insurance recommended
-- Annual security audits
-
-See `docs/HIPAA.md` for detailed compliance checklist.
+- [docs/API.md](docs/API.md): every endpoint, request and response
+- [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md): EHR message formats, and what data we refuse to read
+- [docs/HIPAA.md](docs/HIPAA.md): what we store, encryption, audit trail, retention and deletion
+- [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): building, configuring and releasing to production
 
 ## License
 
 MIT
-
----

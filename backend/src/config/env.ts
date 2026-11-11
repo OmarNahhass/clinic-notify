@@ -174,9 +174,15 @@ if (process.env.NODE_ENV === 'production') {
     'JWT_SECRET',
     'ENCRYPTION_KEY',
     'DATABASE_URL',
+    // Every provider setting: with any one missing the server would start, then fail every notification
     'TWILIO_ACCOUNT_SID',
+    'TWILIO_AUTH_TOKEN',
+    'TWILIO_PHONE_NUMBER',
     'SENDGRID_API_KEY',
+    'SENDGRID_FROM_EMAIL',
     'PUBLIC_BASE_URL',
+    'APP_URL',
+    'CORS_ORIGIN',
   ];
 
   const missingCritical = criticalVars.filter((varName) => !process.env[varName]);

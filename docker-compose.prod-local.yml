@@ -1,0 +1,76 @@
+# Runs the PRODUCTION images on this machine, to check a release before deploying it.
+#   docker compose -f docker-compose.prod-local.yml up --build
+#   Dashboard: http://localhost:8080   API: http://localhost:5001
+#   Stop and wipe:  docker compose -f docker-compose.prod-local.yml down -v
+#
+# Everything below is FAKE and for this local check only. Never put real secrets, provider credentials or
+# patient data here. Production gets its configuration from a secrets manager (docs/DEPLOYMENT.md).
+# The fake Twilio/SendGrid values satisfy the production startup checks; don't send real messages with this setup.
+
+# Its own project name, so commands on this file never touch the development database (docker-compose.yml)
+name: clinic-notify-prod-local
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://postgres:local-only-password@db:5432/clinic_notify
+  JWT_SECRET: local-check-only-jwt-secret-0123456789abcdef
+  ENCRYPTION_KEY: Q0xJTklDLU5PVElGWS1MT0NBTC1DSEVDSy1PTkxZISE=
+  # Production insists on https; these are placeholders, and nothing calls them during a local check
+  PUBLIC_BASE_URL: https://api.example.invalid
+  APP_URL: https://app.example.invalid
+  CORS_ORIGIN: http://localhost:8080
+  TWILIO_ACCOUNT_SID: ACfakefakefakefakefakefakefakefake
+  TWILIO_AUTH_TOKEN: fake-local-check-token
+  TWILIO_PHONE_NUMBER: "+15005550006"
+  SENDGRID_API_KEY: SG.fake-local-check
+  SENDGRID_FROM_EMAIL: noreply@example.invalid
+  LOG_LEVEL: info
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-only-password
+      POSTGRES_DB: clinic_notify
+    volumes:
+      - prod_local_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d clinic_notify"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Runs once per release, before the API starts
+  migrate:
+    build: ./backend
+    image: clinic-notify-api:local
+    command: ["npm", "run", "migrate:prod"]
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    image: clinic-notify-api:local
+    environment: *api-env
+    ports:
+      - "127.0.0.1:5001:5000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:5001/api/v1
+    environment:
+      API_ORIGIN: http://localhost:5001
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      - api
+
+volumes:
+  prod_local_db:
