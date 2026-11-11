@@ -22,6 +22,7 @@ interface Session {
   status: 'loading' | 'signed-out' | 'signed-in';
   lastLogoutReason: LogoutReason | null;
   signIn: (token: string, clinic: Clinic) => void;
+  updateClinic: (clinic: Clinic) => void; // after account changes, e.g. a new API key prefix
   signOut: (reason?: LogoutReason) => void;
 }
 
@@ -97,7 +98,7 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [status, signOut]);
 
   const value = useMemo(
-    () => ({ clinic, status, lastLogoutReason, signIn, signOut }),
+    () => ({ clinic, status, lastLogoutReason, signIn, signOut, updateClinic: setClinic }),
     [clinic, status, lastLogoutReason, signIn, signOut]
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

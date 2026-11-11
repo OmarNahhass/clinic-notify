@@ -7,6 +7,7 @@ const NAV = [
   { to: '/', label: 'Callbacks' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/audit-log', label: 'Audit log' },
+  { to: '/settings', label: 'Settings' },
 ];
 
 export const Layout = () => {

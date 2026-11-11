@@ -49,6 +49,9 @@ export const LoginPage = () => {
           {...register('email', { required: 'Enter your email' })} error={formState.errors.email?.message} />
         <TextField label="Password" type="password" autoComplete="current-password"
           {...register('password', { required: 'Enter your password' })} error={formState.errors.password?.message} />
+        <div className="text-right text-sm">
+          <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">Forgot password?</Link>
+        </div>
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
           {formState.isSubmitting ? 'Logging in…' : 'Log in'}
         </Button>
