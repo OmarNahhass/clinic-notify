@@ -43,6 +43,7 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | GET | `/admin/audit-logs` | Login token |
 | DELETE | `/admin/patients/{id}` | Login token |
 | POST | `/webhooks/twilio/status` | Twilio signature (Twilio only) |
+| POST | `/webhooks/twilio/inbound` | Twilio signature (Twilio only) |
 | GET | `/health` (no `/api/v1` prefix) | None |
 
 ---
@@ -214,7 +215,8 @@ Lists the clinic's notifications, ordered by callback window start.
         "id": "91d2...",
         "phoneMasked": "***-***-0142",
         "emailMasked": null,
-        "preferredChannel": "sms"
+        "preferredChannel": "sms",
+        "smsOptedOut": false
       }
     }
   ],
@@ -228,6 +230,7 @@ Lists the clinic's notifications, ordered by callback window start.
 - **Masked contact info:** phone and email are always masked, and the patient's name is never returned. Staff look the patient up in the EHR by `ehrOrderId`.
 - **Test type:** `testType` is shown to clinic staff only. It never appears in patient messages.
 - **Last call:** `lastCall` is the most recent staff callback logged for this test, or `null` if there is none.
+- **Opted out:** `smsOptedOut` is `true` when the patient's number replied STOP. We no longer text it; staff should call.
 
 ### GET /notifications/{id}
 Returns `{ "notification": { ... } }`, same shape as a list item. Returns `404` if it doesn't exist or belongs to another clinic.
@@ -378,6 +381,15 @@ Twilio's SMS delivery receipts. This endpoint is for Twilio only, not for clinic
 - **Turned off until Twilio is set up:** the endpoint returns `404` until `TWILIO_AUTH_TOKEN` is configured.
 - **Receipts only go out with a public URL:** Twilio is only asked to send receipts when `PUBLIC_BASE_URL` is set.
 - **Effect:** final statuses move a `sent` notification to `delivered` or `failed`.
+
+### POST /webhooks/twilio/inbound
+Patients' replies to our texts. In Twilio, set this as the phone number's "A message comes in" webhook: `PUBLIC_BASE_URL/api/v1/webhooks/twilio/inbound`.
+
+- **Signature required:** the same `X-Twilio-Signature` check as the status webhook.
+- **Opt-out words:** a reply that is exactly STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT or REVOKE opts the number out of texts. START, UNSTOP or YES opts it back in. Case and a trailing "." or "!" don't matter.
+- **Other replies:** ignored, and never stored or logged, since a patient could write anything.
+- **Response:** empty TwiML, so we send no reply of our own. Twilio sends the standard STOP and START confirmations itself.
+- **Effect:** the scheduler stops texting that number, from any clinic. Email still goes out if the patient has one, and a text-only notification is cancelled with `lastError` explaining why. Twilio error 21610 (the number unsubscribed) is recorded as an opt-out too.
 
 ---
 

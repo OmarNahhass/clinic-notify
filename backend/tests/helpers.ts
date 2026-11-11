@@ -13,7 +13,7 @@ export const daysAgo = (days: number, from = new Date()) => new Date(from.getTim
 
 // Empties every table except audit_trail (append-only by design; TRUNCATE isn't blocked by its trigger,
 // but keeping it lets tests that read audit rows filter by their own resource ids instead).
-export const resetDb = () => db.raw('TRUNCATE clinics, patients, tests_ordered, notifications, call_logs CASCADE');
+export const resetDb = () => db.raw('TRUNCATE clinics, patients, tests_ordered, notifications, call_logs, sms_opt_outs CASCADE');
 
 export const createClinic = async (overrides: Record<string, unknown> = {}) => {
   const n = Math.random().toString(36).slice(2, 10);

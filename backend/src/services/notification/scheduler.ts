@@ -6,6 +6,11 @@ import { logError, logInfo } from '../../config/logger';
 import { DeliveryChannel } from '../../models/Notification';
 import { buildEmail, buildSmsText } from './messages';
 import { getEmailSender, getSmsSender, SendError } from './senders';
+import { isOptedOut, recordOptOut } from '../smsOptOut';
+
+// Twilio refuses to text a number that replied STOP to us (error 21610)
+const TWILIO_UNSUBSCRIBED = 21610;
+const OPTED_OUT_NOTE = 'sms: patient opted out of texts (replied STOP)';
 
 // ============================================
 // NOTIFICATION SCHEDULER
@@ -122,6 +127,7 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
       const providerIds: string[] = [];
       let anyRetryable = false;
       let attempted = 0;
+      let optedOut = false; // not an error: the patient asked us to stop texting
 
       try {
         const phone = decryptOptional(row.phone_encrypted);
@@ -139,6 +145,11 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
         for (const channel of row.channels) {
           const to = channel === 'sms' ? phone : email;
           if (!to) continue;
+          // Replied STOP: never text them again; email still goes out if they have one
+          if (channel === 'sms' && await isOptedOut(to, trx)) {
+            optedOut = true;
+            continue;
+          }
           attempted++;
           try {
             const result = channel === 'sms'
@@ -147,6 +158,12 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
             providerIds.push(result.providerMessageId);
           } catch (err) {
             if (!(err instanceof SendError)) throw err;
+            // Opted out somewhere we didn't hear about (e.g. before this webhook existed): remember it
+            if (channel === 'sms' && Number(err.code) === TWILIO_UNSUBSCRIBED) {
+              await recordOptOut(to, 'carrier', trx);
+              optedOut = true;
+              continue;
+            }
             errors.push(`${channel}: ${err.message}`);
             anyRetryable ||= err.retryable;
           }
@@ -159,21 +176,26 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
       }
 
       const attempts = row.attempts + 1;
+      const notes = optedOut ? [...errors, OPTED_OUT_NOTE] : errors;
 
-      if (attempted === 0 && errors.length === 0) {
+      if (optedOut && providerIds.length === 0 && errors.length === 0) {
+        // Texts were the only way to reach them, and they asked us to stop
+        await update({ status: 'cancelled', attempts, last_error: OPTED_OUT_NOTE });
+        summary.cancelled++;
+      } else if (attempted === 0 && errors.length === 0) {
         await update({ status: 'cancelled', attempts, last_error: 'No contact info for selected channels' });
         summary.cancelled++;
       } else if (providerIds.length > 0) {
         // At least one channel reached the patient
         await update({ status: 'sent', attempts, sent_at: now, provider_message_id: providerIds[0],
-          last_error: errors.length > 0 ? errors.join('; ') : null });
+          last_error: notes.length > 0 ? notes.join('; ') : null });
         summary.sent++;
       } else if (anyRetryable && attempts < env.NOTIFICATION_RETRY_ATTEMPTS) {
-        await update({ attempts, last_error: errors.join('; '),
+        await update({ attempts, last_error: notes.join('; '),
           scheduled_for: new Date(now.getTime() + env.NOTIFICATION_RETRY_DELAY_MINUTES * 60_000) });
         summary.retrying++;
       } else {
-        await update({ status: 'failed', attempts, last_error: errors.join('; ') });
+        await update({ status: 'failed', attempts, last_error: notes.join('; ') });
         summary.failed++;
       }
     }

@@ -12,7 +12,7 @@ import { auditLogger } from '../config/logger';
 // PHI and secrets are redacted before anything is written, so audit records never contain them.
 
 export type AuditAction = 'read' | 'create' | 'update' | 'delete' | 'login' | 'export';
-export type AuditResource = 'clinic' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log';
+export type AuditResource = 'clinic' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log' | 'sms_opt_out';
 export type ActorType = 'clinic' | 'api_key' | 'system';
 
 export interface AuditEntry {

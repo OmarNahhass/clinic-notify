@@ -6,6 +6,7 @@ import { authenticate } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 import { decryptOptional } from '../services/crypto';
 import { maskEmail, maskPhone } from '../models/Patient';
+import { optedOutPhones } from '../services/smsOptOut';
 
 // ============================================
 // NOTIFICATION ROUTES  (mounted at /api/v1/notifications)
@@ -42,7 +43,7 @@ const baseQuery = (clinicId: string) =>
     .join('patients as p', 'p.id', 't.patient_id')
     .where('n.clinic_id', clinicId); // a clinic only ever sees its own data
 
-const toResponse = (row: any) => ({
+const toResponse = (row: any, phone: string | null, smsOptedOut: boolean) => ({
   id: row.id,
   status: row.status,
   channels: row.channels,
@@ -64,11 +65,19 @@ const toResponse = (row: any) => ({
   },
   patient: {
     id: row.patient_id,
-    phoneMasked: maskPhone(decryptOptional(row.phone_encrypted)),
+    phoneMasked: maskPhone(phone),
     emailMasked: maskEmail(decryptOptional(row.email_encrypted)),
     preferredChannel: row.preferred_channel,
+    smsOptedOut, // replied STOP: we won't text this number
   },
 });
+
+// Decrypts each phone once, and checks opt-outs for the whole page in one query
+const toResponses = async (rows: any[]) => {
+  const phones = rows.map((row) => decryptOptional(row.phone_encrypted));
+  const optedOut = await optedOutPhones(phones.filter((p): p is string => !!p));
+  return rows.map((row, i) => toResponse(row, phones[i], !!phones[i] && optedOut.has(phones[i]!)));
+};
 
 // ============================================
 // GET / - list
@@ -105,7 +114,7 @@ router.get(
     });
 
     res.json({
-      items: rows.map(toResponse),
+      items: await toResponses(rows),
       page,
       pageSize,
       total: Number(total),
@@ -131,7 +140,8 @@ router.get(
 
     await auditRequest(req, { action: 'read', resource: 'notification', resourceId: row.id });
 
-    res.json({ notification: toResponse(row) });
+    const [notification] = await toResponses([row]);
+    res.json({ notification });
   })
 );
 

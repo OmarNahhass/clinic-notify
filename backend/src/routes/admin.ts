@@ -25,7 +25,7 @@ const validationError = (error: Joi.ValidationError) =>
 
 const auditQuerySchema = Joi.object({
   action: Joi.string().valid('read', 'create', 'update', 'delete', 'login', 'export'),
-  resource: Joi.string().valid('clinic', 'patient', 'test_order', 'notification', 'call_log', 'audit_log'),
+  resource: Joi.string().valid('clinic', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'sms_opt_out'),
   resourceId: Joi.string().max(255),
   from: Joi.date().iso(),
   to: Joi.date().iso().greater(Joi.ref('from')),

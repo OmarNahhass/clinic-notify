@@ -3,17 +3,19 @@ import twilio from 'twilio';
 import { env } from '../config/env';
 import { db } from '../services/database';
 import { recordAudit } from '../services/audit';
+import { keywordOf, recordOptIn, recordOptOut } from '../services/smsOptOut';
 import { logSecurityEvent } from '../config/logger';
 import { asyncHandler, ForbiddenError, NotFoundError } from '../middleware/errorHandler';
 
 // ============================================
 // PROVIDER WEBHOOKS  (mounted at /api/v1/webhooks)
 // ============================================
-//   POST /twilio/status   Twilio delivery receipts: sent -> delivered / failed
+//   POST /twilio/status    Twilio delivery receipts: sent -> delivered / failed
+//   POST /twilio/inbound   Patients' replies to our texts: STOP / START keywords
 //
-// Twilio calls this from the internet, so every request must carry a valid X-Twilio-Signature
+// Twilio calls these from the internet, so every request must carry a valid X-Twilio-Signature
 // (an HMAC of the URL + parameters, keyed with our auth token). Without that check, anyone could
-// mark notifications delivered or failed.
+// mark notifications delivered or failed, or opt any number out of texts.
 
 const router = Router();
 
@@ -23,18 +25,41 @@ const ACTOR = { actorType: 'system' as const, actorId: 'twilio-status-callback' 
 // makes req.protocol reflect the original https.
 const requestUrl = (req: Request) => `${req.protocol}://${req.get('host')}${req.originalUrl}`;
 
+// Returns the verified POST parameters, or throws
+const verifiedTwilioParams = (req: Request): Record<string, string> => {
+  // Can't verify anything without our auth token, so the endpoints don't exist until Twilio is set up
+  if (!env.TWILIO_AUTH_TOKEN) throw NotFoundError('Not found');
+
+  const signature = req.get('x-twilio-signature') ?? '';
+  const params = (req.body ?? {}) as Record<string, string>;
+  if (!twilio.validateRequest(env.TWILIO_AUTH_TOKEN, signature, requestUrl(req), params)) {
+    logSecurityEvent('invalid_webhook_signature', { provider: 'twilio', ip: req.ip });
+    throw ForbiddenError('Invalid signature');
+  }
+  return params;
+};
+
+// Configured in Twilio as the phone number's "A message comes in" webhook.
+// Twilio itself sends the standard STOP/START confirmation texts and blocks texts to opted-out numbers;
+// we record the opt-out so the scheduler skips those patients and the dashboard can show it.
+// The body is never stored or logged: a patient could reply with anything, including medical details.
+router.post(
+  '/twilio/inbound',
+  asyncHandler(async (req: Request, res: Response) => {
+    const { From: from, Body: body = '' } = verifiedTwilioParams(req);
+    const keyword = keywordOf(body);
+    if (from && keyword === 'stop') await recordOptOut(from, 'reply');
+    if (from && keyword === 'start') await recordOptIn(from);
+
+    // Empty TwiML: no reply from us (Twilio's own opt-out confirmations still go out)
+    res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?><Response></Response>');
+  })
+);
+
 router.post(
   '/twilio/status',
   asyncHandler(async (req: Request, res: Response) => {
-    // Can't verify anything without our auth token, so the endpoint doesn't exist until Twilio is set up
-    if (!env.TWILIO_AUTH_TOKEN) throw NotFoundError('Not found');
-
-    const signature = req.get('x-twilio-signature') ?? '';
-    const params = (req.body ?? {}) as Record<string, string>;
-    if (!twilio.validateRequest(env.TWILIO_AUTH_TOKEN, signature, requestUrl(req), params)) {
-      logSecurityEvent('invalid_webhook_signature', { provider: 'twilio', ip: req.ip });
-      throw ForbiddenError('Invalid signature');
-    }
+    const params = verifiedTwilioParams(req);
 
     const { MessageSid: messageSid, MessageStatus: messageStatus, ErrorCode: errorCode } = params;
     // Twilio also reports queued/sending/sent; only final outcomes change anything here

@@ -32,7 +32,8 @@ export interface EmailSender {
 export class SendError extends Error {
   constructor(
     message: string,
-    public readonly retryable: boolean // false = will never succeed (e.g. invalid number)
+    public readonly retryable: boolean, // false = will never succeed (e.g. invalid number)
+    public readonly code?: number | string // the provider's own error code, e.g. Twilio 21610
   ) {
     super(message);
     this.name = 'SendError';
@@ -89,7 +90,7 @@ const createTwilioSender = (): SmsSender => {
         return { providerMessageId: message.sid };
       } catch (err: any) {
         // Twilio error codes are documented at twilio.com/docs/api/errors (e.g. 21211 = invalid number)
-        throw new SendError(`Twilio error ${err.code ?? 'unknown'} (HTTP ${err.status ?? 'n/a'})`, isRetryableStatus(err.status));
+        throw new SendError(`Twilio error ${err.code ?? 'unknown'} (HTTP ${err.status ?? 'n/a'})`, isRetryableStatus(err.status), err.code);
       }
     },
   };

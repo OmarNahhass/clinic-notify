@@ -177,6 +177,8 @@ The patient is then marked deleted, and any pending notification for them is can
 
 Deletion is not an opt-out. If the EHR sends a new order for the same person later, they're enrolled again as a new patient.
 
+**Text opt-outs are kept.** When a patient replies STOP, we keep a keyed hash of their phone number (never the number itself) so we never text it again. That record survives patient deletion and the 90-day purge on purpose: forgetting it would mean texting someone who asked us to stop. A reply of START removes it.
+
 ### Automatic Deletion (90 days)
 A background job (every 6 hours) purges a patient once nothing has happened for them in 90 days. That means no pending notification, and no test order, notification change, callback or contact update in that time. A patient with a new order keeps their contact info until 90 days after that order is finished.
 
