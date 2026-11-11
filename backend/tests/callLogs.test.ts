@@ -41,7 +41,7 @@ describe('call log routes (/api/v1/tests/:testId/calls)', () => {
     expect(new Date(body.call.callTime).getTime()).toBeGreaterThanOrEqual(before - 1000);
 
     const audit = await db('audit_trail').where({ resource: 'call_log', resource_id: body.call.id, action: 'create' }).first();
-    expect(audit).toMatchObject({ actor_type: 'clinic', clinic_id: clinicId });
+    expect(audit).toMatchObject({ actor_type: 'user', clinic_id: clinicId });
   });
 
   it('accepts a call logged after the fact', async () => {

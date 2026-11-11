@@ -44,7 +44,10 @@ Test types are shown to clinic staff only. Patient messages never name the test.
   - **Dashboard logins:** JWT, 7-day expiry, HS256 only.
   - **EHR systems:** API keys. Only a hash of each key is stored.
   - **Passwords:** hashed with bcrypt.
-- **Accounts:** one login per clinic. There are no separate staff roles yet, so everyone with the clinic's login has the same access.
+- **Accounts:** every staff member has their own login, so the audit trail names who did what.
+  - **Admins** invite and deactivate staff, replace the API key, view the audit log and delete patient data.
+  - **Staff** work callbacks and view analytics.
+  - **Deactivation** ends a person's access immediately, and a clinic can never lose its last admin.
 - **Clinic Isolation:** each clinic only sees its own data. Another clinic's records return the same "not found" as records that don't exist.
 - **Masking:** the dashboard API masks phone numbers and emails (`***-***-0142`) and never returns patient names.
 - **Rate Limiting:**
@@ -144,7 +147,7 @@ If we discover a breach:
 ### Before Going Live
 
 - [ ] **Encryption:** AES-256 for all PHI fields
-- [ ] **Access Control:** Each clinic isolated to its own data (per-staff roles planned)
+- [ ] **Access Control:** Per-person logins with admin/staff roles; each clinic isolated to its own data
 - [ ] **Audit Logs:** All reads/writes logged (6-year retention)
 - [ ] **Authentication:** JWT + API keys (no plain text)
 - [ ] **TLS:** All traffic encrypted (1.2+)

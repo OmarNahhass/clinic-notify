@@ -12,15 +12,16 @@ import { auditLogger } from '../config/logger';
 // PHI and secrets are redacted before anything is written, so audit records never contain them.
 
 export type AuditAction = 'read' | 'create' | 'update' | 'delete' | 'login' | 'export';
-export type AuditResource = 'clinic' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log' | 'sms_opt_out';
-export type ActorType = 'clinic' | 'api_key' | 'system';
+export type AuditResource = 'clinic' | 'user' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log' | 'sms_opt_out';
+// 'user' = a staff member (actorId is their user id); 'clinic' only appears on records from before staff accounts
+export type ActorType = 'user' | 'clinic' | 'api_key' | 'system';
 
 export interface AuditEntry {
   action: AuditAction;
   resource: AuditResource;
   resourceId?: string;
   actorType: ActorType;
-  actorId?: string; // clinic id, or job name for system actions (e.g. "notification-scheduler")
+  actorId?: string; // user id, clinic id (api_key), or job name for system actions (e.g. "notification-scheduler")
   clinicId?: string;
   oldValue?: Record<string, unknown>; // only the fields that changed
   newValue?: Record<string, unknown>;
@@ -89,8 +90,8 @@ export const auditRequest = (
   recordAudit(
     {
       ...entry,
-      actorType: req.auth?.method === 'api_key' ? 'api_key' : 'clinic',
-      actorId: req.auth?.clinicId,
+      actorType: req.auth?.method === 'api_key' ? 'api_key' : 'user',
+      actorId: req.auth?.method === 'api_key' ? req.auth.clinicId : req.auth?.userId,
       clinicId: req.auth?.clinicId,
       ipAddress: req.ip,
     },

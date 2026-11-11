@@ -92,6 +92,6 @@ describe('notification routes (/api/v1/notifications)', () => {
     expect((await get('/', {})).status).toBe(401);
     await get(`/${notificationId}`);
     const audit = await db('audit_trail').where({ resource: 'notification', resource_id: notificationId, action: 'read' }).first();
-    expect(audit).toMatchObject({ actor_type: 'clinic', clinic_id: clinicId });
+    expect(audit).toMatchObject({ actor_type: 'user', clinic_id: clinicId });
   });
 });

@@ -22,3 +22,20 @@ export const buildPasswordResetEmail = (clinicName: string, resetUrl: string, va
       '<p>If you did not ask for this, ignore this email; your password stays the same.</p>',
   };
 };
+
+export const buildInviteEmail = (clinicName: string, inviterName: string, inviteUrl: string, validHours: number): EmailContent => {
+  const clinic = escapeHtml(clinicName);
+  const inviter = escapeHtml(inviterName);
+  const url = escapeHtml(inviteUrl);
+  return {
+    subject: `You're invited to ${clinicName} on Clinic Notify`,
+    text:
+      `${inviterName} invited you to join ${clinicName} on Clinic Notify, where the clinic tracks patient callbacks.\n\n` +
+      `To set your password and sign in, open this link within ${validHours} hours:\n${inviteUrl}\n\n` +
+      'The link works once. If you were not expecting this, ignore this email.',
+    html:
+      `<p>${inviter} invited you to join ${clinic} on Clinic Notify, where the clinic tracks patient callbacks.</p>` +
+      `<p><a href="${url}">Set your password</a> (the link works once, for ${validHours} hours).</p>` +
+      '<p>If you were not expecting this, ignore this email.</p>',
+  };
+};

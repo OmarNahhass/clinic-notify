@@ -15,10 +15,13 @@ There are two kinds of credentials, both tied to one clinic. Every request only 
 
 | Credential | Header | Used by |
 |------------|--------|---------|
-| Login token (JWT) | `Authorization: Bearer <token>` | The clinic dashboard (staff) |
+| Login token (JWT) | `Authorization: Bearer <token>` | One staff member using the dashboard |
 | API key | `X-API-Key: cn_live_...` | EHR systems pushing orders |
 
-- **Login token:** comes from `POST /auth/register` or `POST /auth/login`. It expires after `JWT_EXPIRY` (default 7 days).
+- **Login token:** comes from `POST /auth/register` or `POST /auth/login`. It belongs to one person, and expires after `JWT_EXPIRY` (default 7 days).
+- **Roles:** each person is an `admin` or `staff`.
+  - **Admins only:** managing staff (`/users`), replacing the API key, the audit log and deleting patient data. Staff get `403` on these.
+  - **Changes apply at once:** role changes and deactivation take effect on the person's very next request.
 - **API key:** shown **once**, in the register response. Only its hash is stored, so a lost key cannot be recovered.
 
 Each endpoint below lists which credential it accepts. The wrong kind gets `401`.
@@ -33,15 +36,19 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | POST | `/auth/forgot-password` | None |
 | POST | `/auth/reset-password` | None (token from the email) |
 | PUT | `/auth/password` | Login token + current password |
-| POST | `/auth/api-key` | Login token + password |
+| POST | `/auth/api-key` | Admin login token + password |
 | POST | `/integrations/{system}/webhook` | API key |
 | GET | `/notifications` | Login token or API key |
 | GET | `/notifications/{id}` | Login token or API key |
 | POST | `/tests/{testId}/calls` | Login token |
 | GET | `/tests/{testId}/calls` | Login token |
 | GET | `/analytics/dashboard` | Login token |
-| GET | `/admin/audit-logs` | Login token |
-| DELETE | `/admin/patients/{id}` | Login token |
+| GET | `/admin/audit-logs` | Admin login token |
+| DELETE | `/admin/patients/{id}` | Admin login token |
+| GET | `/users` | Admin login token |
+| POST | `/users` | Admin login token |
+| PATCH | `/users/{id}` | Admin login token |
+| POST | `/users/{id}/invite` | Admin login token |
 | POST | `/webhooks/twilio/status` | Twilio signature (Twilio only) |
 | POST | `/webhooks/twilio/inbound` | Twilio signature (Twilio only) |
 | GET | `/health` (no `/api/v1` prefix) | None |
@@ -51,12 +58,13 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 ## Auth
 
 ### POST /auth/register
-Creates a clinic account. Limited to 5 requests per hour per IP.
+Creates a clinic and its first admin (the person signing up). Limited to 5 requests per hour per IP.
 
 **Request:**
 ```json
 {
   "name": "City Medical Center",
+  "adminName": "Dana Smith",
   "email": "admin@citymedical.com",
   "password": "at-least-12-characters",
   "timezone": "America/Toronto",
@@ -64,10 +72,11 @@ Creates a clinic account. Limited to 5 requests per hour per IP.
 }
 ```
 
-- `password`: 12 to 72 characters.
+- `name`: the clinic. `adminName`: the person signing up (default "Administrator").
+- `email` and `password`: that person's login. The password must be 12 to 72 characters.
 - `timezone`: an IANA name, default `America/New_York`. It sets quiet hours, callback windows and analytics hours.
 - `ehrSystem`: `epic`, `cerner` or `none` (default).
-- Emails are stored lowercase, and each email can have one account.
+- Emails are stored lowercase, and each email can have one account across all clinics.
 
 **Response (201):**
 ```json
@@ -83,6 +92,15 @@ Creates a clinic account. Limited to 5 requests per hour per IP.
     "timezone": "America/Toronto",
     "createdAt": "2026-10-05T12:00:00.000Z",
     "updatedAt": "2026-10-05T12:00:00.000Z"
+  },
+  "user": {
+    "id": "7c41...",
+    "email": "admin@citymedical.com",
+    "name": "Dana Smith",
+    "role": "admin",
+    "status": "active",
+    "lastLoginAt": "2026-10-05T12:00:00.000Z",
+    "createdAt": "2026-10-05T12:00:00.000Z"
   }
 }
 ```
@@ -93,14 +111,14 @@ Creates a clinic account. Limited to 5 requests per hour per IP.
 
 **Request:** `{ "email": "admin@citymedical.com", "password": "..." }`
 
-**Response (200):** `{ "token": "...", "clinic": { ... } }` (same `clinic` shape as above).
+**Response (200):** `{ "token": "...", "clinic": { ... }, "user": { ... } }` (same shapes as above).
 
 **Errors:**
-- **`401`:** wrong email or password. The response is the same in both cases, so it never reveals which emails have accounts.
+- **`401`:** wrong email or password, a deactivated account, or an invitation not yet accepted. The response is the same in every case, so it never reveals which emails have accounts.
 - **`429`:** after 10 failed attempts in 15 minutes per IP. Successful logins don't count.
 
 ### GET /auth/me
-Returns `{ "clinic": { ... } }` for the logged-in clinic.
+Returns `{ "clinic": { ... }, "user": { ... } }` for the person signed in.
 
 ### POST /auth/forgot-password
 **Request:** `{ "email": "admin@citymedical.com" }`
@@ -112,6 +130,8 @@ Returns `{ "clinic": { ... } }` for the logged-in clinic.
 - **Limits:** at most one email per account every 2 minutes.
 
 ### POST /auth/reset-password
+Also how invited staff set their first password: an invitation link (`APP_URL/accept-invite?token=...`) carries a token for this endpoint.
+
 **Request:** `{ "token": "<from the email link>", "password": "a-new-password-of-12+" }`
 
 **Response:** `204`. The clinic then logs in with the new password.
@@ -316,6 +336,8 @@ Notifications are counted by when they were scheduled to send; callbacks by call
 ### GET /admin/audit-logs
 The clinic's HIPAA audit trail: who read or changed what, and when. Viewing it is itself recorded.
 
+`userId` (query parameter): only what one staff member did.
+
 **Query parameters:**
 - `action`: `read`, `create`, `update`, `delete`, `login` or `export`
 - `resource`: `clinic`, `patient`, `test_order`, `notification`, `call_log` or `audit_log`
@@ -330,7 +352,8 @@ The clinic's HIPAA audit trail: who read or changed what, and when. Viewing it i
     {
       "id": "1042",
       "occurredAt": "2026-10-08T14:20:00.000Z",
-      "actorType": "clinic",
+      "actorType": "user",
+      "actorName": "Dana Smith",
       "actorId": "2b0c6d1e-...",
       "action": "delete",
       "resource": "patient",
@@ -350,7 +373,8 @@ The clinic's HIPAA audit trail: who read or changed what, and when. Viewing it i
 - **Newest first.**
 - **`id` is a string:** it can exceed JavaScript's safe integer range.
 - **`actorType`:**
-  - `clinic`: dashboard staff
+  - `user`: a staff member. `actorId` is their user id, and `actorName` their name, even after deactivation.
+  - `clinic`: the shared clinic login, on records from before staff accounts existed
   - `api_key`: the EHR integration
   - `system`: background jobs; `actorId` names the job (`notification-scheduler`, `retention-purge`, `twilio-status-callback`)
 - **No PHI or secrets:** PHI and secret fields were redacted when the record was written. The log shows that a field changed (`"[encrypted]"`), never its value.
@@ -369,6 +393,37 @@ This is not an opt-out. If the EHR sends a new order for the same person, they a
 **Response:** `204` with no body, including when the patient was already deleted. Returns `404` if the patient doesn't exist or belongs to another clinic.
 
 Patient ids come from the `patient.id` field of a notification.
+
+---
+
+## Staff (admins only)
+
+Each person has their own login. Admins invite people by email; the invitee sets their own password from the link. Nobody is ever deleted: deactivating someone stops their access at once and keeps their name on the audit trail.
+
+User shape: `{ "id", "email", "name", "role": "admin" | "staff", "status": "active" | "invited" | "deactivated", "lastLoginAt", "createdAt" }`
+
+### GET /users
+`{ "users": [ ... ] }`, everyone in the clinic, by name.
+
+### POST /users
+**Request:** `{ "email": "sam@citymedical.com", "name": "Sam Lee", "role": "staff" }` (`role` defaults to `staff`)
+
+**Response (201):** `{ "user": { ... "status": "invited" } }`. An email with a link to `APP_URL/accept-invite?token=...` goes to them. It works once, for 72 hours.
+
+**Errors:** `409` if the email already has an account (in any clinic).
+
+### PATCH /users/{id}
+**Request:** any of `{ "name": "...", "role": "admin" | "staff", "active": true | false }`
+
+**Response (200):** `{ "user": { ... } }`
+
+- **Deactivating:** logs the person out everywhere, permanently: reactivating them later doesn't revive old sessions. It also cancels any pending invitation link.
+- **At least one admin:** a clinic must keep at least one active admin. Demoting or deactivating the last one is a `422` (`Make someone else an admin first`).
+
+### POST /users/{id}/invite
+Sends the invitation again, replacing the previous link.
+
+**Errors:** `422` if the person already set a password; `429` if an invitation went out in the last 2 minutes.
 
 ---
 

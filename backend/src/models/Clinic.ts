@@ -8,13 +8,11 @@ export type EhrSystem = 'epic' | 'cerner' | 'none';
 export interface ClinicRow {
   id: string;
   name: string;
-  email: string;
-  password_hash: string;
+  email: string; // the clinic's contact address; people log in as users (models/User.ts)
   api_key_hash: string | null;
   api_key_prefix: string | null;
   ehr_system: EhrSystem;
   timezone: string;
-  password_changed_at: Date | null; // login tokens issued before this are no longer accepted
   created_at: Date;
   updated_at: Date;
 }

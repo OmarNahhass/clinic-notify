@@ -3,13 +3,14 @@ import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { db } from '../services/database';
-import { UnauthorizedError } from './errorHandler';
+import { ForbiddenError, UnauthorizedError } from './errorHandler';
+import { UserRole } from '../models/User';
 
 // ============================================
 // AUTHENTICATION
 // ============================================
 // Two ways to authenticate, both resolving to a clinic:
-//   - JWT  (Authorization: Bearer <token>)  -> clinic staff using the dashboard
+//   - JWT  (Authorization: Bearer <token>)  -> a staff member using the dashboard (one token per person)
 //   - API key (X-API-Key: cn_live_...)      -> EHR systems / webhooks calling us
 
 export type AuthMethod = 'jwt' | 'api_key';
@@ -17,6 +18,8 @@ export type AuthMethod = 'jwt' | 'api_key';
 export interface AuthContext {
   clinicId: string;
   method: AuthMethod;
+  userId?: string; // JWT only: the person signed in
+  role?: UserRole; // JWT only
 }
 
 declare global {
@@ -36,30 +39,32 @@ const API_KEY_PREFIX = 'cn_live_';
 // JWT
 // ============================================
 
-export const signAccessToken = (clinicId: string): string =>
+// The token names the person (user id); their clinic and role are looked up on every request,
+// so a role change or deactivation applies at once
+export const signAccessToken = (userId: string): string =>
   jwt.sign({}, env.JWT_SECRET, {
-    subject: clinicId,
+    subject: userId,
     algorithm: JWT_ALGORITHM,
     issuer: JWT_ISSUER,
     expiresIn: env.JWT_EXPIRY as jwt.SignOptions['expiresIn'],
   });
 
-// Returns the clinic ID and when the token was issued (seconds), or null if it is invalid, expired, or forged
-const verifyAccessTokenClaims = (token: string): { clinicId: string; issuedAt: number } | null => {
+// Returns the user ID and when the token was issued (seconds), or null if it is invalid, expired, or forged
+const verifyAccessTokenClaims = (token: string): { userId: string; issuedAt: number } | null => {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET, {
       algorithms: [JWT_ALGORITHM], // never accept "none" or a different algorithm
       issuer: JWT_ISSUER,
     });
     if (typeof payload !== 'object' || !payload.sub || typeof payload.iat !== 'number') return null;
-    return { clinicId: payload.sub, issuedAt: payload.iat };
+    return { userId: payload.sub, issuedAt: payload.iat };
   } catch {
     return null;
   }
 };
 
-// Returns the clinic ID, or null if the token is invalid, expired, or forged
-export const verifyAccessToken = (token: string): string | null => verifyAccessTokenClaims(token)?.clinicId ?? null;
+// Returns the user ID, or null if the token is invalid, expired, or forged
+export const verifyAccessToken = (token: string): string | null => verifyAccessTokenClaims(token)?.userId ?? null;
 
 // A password change logs out every session that existed before it. Tokens only record whole seconds,
 // so one issued in the same second as the change still counts (that includes the token handed back by the change itself).
@@ -96,13 +101,15 @@ const resolveClinicId = async (req: Request, allowed: AuthMethod[]): Promise<Aut
     const claims = verifyAccessTokenClaims(header.slice('Bearer '.length).trim());
     if (!claims) throw UnauthorizedError('Invalid or expired token');
 
-    // Token may outlive the clinic (account deleted) or the password it was issued for
-    const clinic = await db('clinics').where({ id: claims.clinicId }).first('id', 'password_changed_at');
-    if (!clinic || issuedBeforePasswordChange(claims.issuedAt, clinic.password_changed_at)) {
+    // Token may outlive the person's account (deactivated, deleted) or the password it was issued for
+    const user = await db('users')
+      .where({ id: claims.userId })
+      .first('id', 'clinic_id', 'role', 'password_hash', 'password_changed_at', 'deactivated_at');
+    if (!user || !user.password_hash || user.deactivated_at || issuedBeforePasswordChange(claims.issuedAt, user.password_changed_at)) {
       throw UnauthorizedError('Invalid or expired token');
     }
 
-    return { clinicId: claims.clinicId, method: 'jwt' };
+    return { clinicId: user.clinic_id, method: 'jwt', userId: user.id, role: user.role };
   }
 
   if (apiKey && allowed.includes('api_key')) {
@@ -128,3 +135,10 @@ export const authenticate = (allowed: AuthMethod[] = ['jwt', 'api_key']) =>
       })
       .catch(next);
   };
+
+// Use after authenticate(['jwt']):
+//   router.delete('/patients/:id', authenticate(['jwt']), requireAdmin, ...)
+// 403, not 401: the person is signed in, they just aren't allowed (and the dashboard must not log them out)
+export const requireAdmin = (req: Request, _res: Response, next: NextFunction) => {
+  next(req.auth?.role === 'admin' ? undefined : ForbiddenError('Only clinic admins can do this'));
+};

@@ -113,7 +113,7 @@ describe('admin routes', () => {
       await fetch(`${api.base}/patients/${patientId}`, { method: 'DELETE', headers: authHeader(clinicId) });
       const { body } = await list(`resource=patient&action=delete&resourceId=${patientId}`);
       expect(body.items).toHaveLength(1);
-      expect(body.items[0]).toMatchObject({ resourceId: patientId, action: 'delete', actorType: 'clinic' });
+      expect(body.items[0]).toMatchObject({ resourceId: patientId, action: 'delete', actorType: 'user', actorName: 'Admin' });
       expect(typeof body.items[0].id).toBe('string');
     });
 

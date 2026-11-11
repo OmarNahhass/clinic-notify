@@ -3,7 +3,7 @@ import Joi from 'joi';
 import { db } from '../services/database';
 import { auditRequest } from '../services/audit';
 import { wipePatient } from '../services/retention';
-import { authenticate } from '../middleware/auth';
+import { authenticate, requireAdmin } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 
 // ============================================
@@ -12,7 +12,7 @@ import { asyncHandler, NotFoundError, ValidationError } from '../middleware/erro
 //   GET    /audit-logs        this clinic's HIPAA audit trail (filters + pagination)
 //   DELETE /patients/:id      delete a patient's contact info and stop all messages to them
 //
-// Dashboard (JWT) only: these are account-owner actions, never something an EHR integration does.
+// Dashboard admins only (JWT + admin role): never something an EHR integration or regular staff do.
 
 const router = Router();
 
@@ -25,8 +25,9 @@ const validationError = (error: Joi.ValidationError) =>
 
 const auditQuerySchema = Joi.object({
   action: Joi.string().valid('read', 'create', 'update', 'delete', 'login', 'export'),
-  resource: Joi.string().valid('clinic', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'sms_opt_out'),
+  resource: Joi.string().valid('clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'sms_opt_out'),
   resourceId: Joi.string().max(255),
+  userId: Joi.string().uuid(), // everything one staff member did
   from: Joi.date().iso(),
   to: Joi.date().iso().greater(Joi.ref('from')),
   page: Joi.number().integer().min(1).default(1),
@@ -38,6 +39,7 @@ const toAuditLog = (row: any) => ({
   id: String(row.id), // bigint; a string so JavaScript clients don't lose precision
   occurredAt: row.occurred_at,
   actorType: row.actor_type,
+  actorName: row.actor_name ?? null, // the staff member's name, for actorType 'user'
   actorId: row.actor_id,
   action: row.action,
   resource: row.resource,
@@ -50,23 +52,29 @@ const toAuditLog = (row: any) => ({
 router.get(
   '/audit-logs',
   authenticate(['jwt']),
+  requireAdmin,
   asyncHandler(async (req: Request, res: Response) => {
     const { error, value } = auditQuerySchema.validate(req.query);
     if (error) throw validationError(error);
-    const { action, resource, resourceId, from, to, page, pageSize } = value;
+    const { action, resource, resourceId, userId, from, to, page, pageSize } = value;
 
-    const query = db('audit_trail').where('clinic_id', req.auth!.clinicId); // a clinic only ever sees its own trail
-    if (action) query.where('action', action);
-    if (resource) query.where('resource', resource);
-    if (resourceId) query.where('resource_id', resourceId);
-    if (from) query.where('occurred_at', '>=', from);
-    if (to) query.where('occurred_at', '<', to);
+    const query = db('audit_trail as a').where('a.clinic_id', req.auth!.clinicId); // a clinic only ever sees its own trail
+    if (action) query.where('a.action', action);
+    if (resource) query.where('a.resource', resource);
+    if (resourceId) query.where('a.resource_id', resourceId);
+    if (userId) query.where({ 'a.actor_type': 'user', 'a.actor_id': userId });
+    if (from) query.where('a.occurred_at', '>=', from);
+    if (to) query.where('a.occurred_at', '<', to);
 
     const [{ total }] = await query.clone().count<{ total: string }[]>('* as total');
     const rows = await query
-      .select('id', 'occurred_at', 'actor_type', 'actor_id', 'action', 'resource', 'resource_id', 'old_value', 'new_value', 'ip_address')
-      .orderBy('occurred_at', 'desc')
-      .orderBy('id', 'desc') // stable order across pages
+      // Name the person, even if they have since been deactivated. Compared as text: actor_id also holds
+      // job names like "notification-scheduler", which can't be cast to a uuid.
+      .joinRaw("LEFT JOIN users u ON a.actor_type = 'user' AND u.id::text = a.actor_id")
+      .select('a.id', 'a.occurred_at', 'a.actor_type', 'a.actor_id', 'u.name as actor_name', 'a.action', 'a.resource', 'a.resource_id',
+        'a.old_value', 'a.new_value', 'a.ip_address')
+      .orderBy('a.occurred_at', 'desc')
+      .orderBy('a.id', 'desc') // stable order across pages
       .limit(pageSize)
       .offset((page - 1) * pageSize);
 
@@ -74,7 +82,7 @@ router.get(
     await auditRequest(req, {
       action: 'read',
       resource: 'audit_log',
-      newValue: { filters: { action, resource, resourceId, from, to, page, pageSize }, returned: rows.length },
+      newValue: { filters: { action, resource, resourceId, userId, from, to, page, pageSize }, returned: rows.length },
     });
 
     res.json({
@@ -101,6 +109,7 @@ router.get(
 router.delete(
   '/patients/:id',
   authenticate(['jwt']),
+  requireAdmin,
   asyncHandler(async (req: Request, res: Response) => {
     const { error } = Joi.string().uuid().validate(req.params.id);
     if (error) throw NotFoundError('Patient not found');

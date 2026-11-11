@@ -15,15 +15,31 @@ export const daysAgo = (days: number, from = new Date()) => new Date(from.getTim
 // but keeping it lets tests that read audit rows filter by their own resource ids instead).
 export const resetDb = () => db.raw('TRUNCATE clinics, patients, tests_ordered, notifications, call_logs, sms_opt_outs CASCADE');
 
-export const createClinic = async (overrides: Record<string, unknown> = {}) => {
+// The admin created with each clinic, so authHeader(clinicId) can sign in as "the clinic"
+const adminOf = new Map<string, string>();
+
+export const createUser = async (clinicId: string, overrides: Record<string, unknown> = {}) => {
   const n = Math.random().toString(36).slice(2, 10);
-  const [clinic] = await db('clinics')
-    .insert({ name: `Clinic ${n}`, email: `${n}@clinic.test`, password_hash: 'x', ...overrides })
-    .returning(['id', 'timezone']);
-  return clinic as { id: string; timezone: string };
+  const [user] = await db('users')
+    .insert({ clinic_id: clinicId, email: `${n}@staff.test`, name: `Staff ${n}`, role: 'staff', password_hash: 'x', ...overrides })
+    .returning(['id', 'email', 'role']);
+  return user as { id: string; email: string; role: 'admin' | 'staff' };
 };
 
-export const authHeader = (clinicId: string) => ({ authorization: `Bearer ${signAccessToken(clinicId)}` });
+// A clinic plus its first admin user. `admin` overrides that user (e.g. its email or password_hash).
+export const createClinic = async (overrides: Record<string, unknown> = {}, admin: Record<string, unknown> = {}) => {
+  const n = Math.random().toString(36).slice(2, 10);
+  const [clinic] = await db('clinics')
+    .insert({ name: `Clinic ${n}`, email: `${n}@clinic.test`, ...overrides })
+    .returning(['id', 'timezone']);
+  const user = await createUser(clinic.id, { role: 'admin', name: 'Admin', ...admin });
+  adminOf.set(clinic.id, user.id);
+  return { ...clinic, adminId: user.id } as { id: string; timezone: string; adminId: string };
+};
+
+// Signs in as a user id, or as a clinic's admin when given a clinic id
+export const authHeader = (clinicOrUserId: string) =>
+  ({ authorization: `Bearer ${signAccessToken(adminOf.get(clinicOrUserId) ?? clinicOrUserId)}` });
 
 // Patient + one test order + one notification. Timestamps can be set directly: the updated_at
 // trigger only fires on UPDATE, not INSERT.
