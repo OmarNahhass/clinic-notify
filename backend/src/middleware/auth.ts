@@ -44,18 +44,27 @@ export const signAccessToken = (clinicId: string): string =>
     expiresIn: env.JWT_EXPIRY as jwt.SignOptions['expiresIn'],
   });
 
-// Returns the clinic ID, or null if the token is invalid, expired, or forged
-export const verifyAccessToken = (token: string): string | null => {
+// Returns the clinic ID and when the token was issued (seconds), or null if it is invalid, expired, or forged
+const verifyAccessTokenClaims = (token: string): { clinicId: string; issuedAt: number } | null => {
   try {
     const payload = jwt.verify(token, env.JWT_SECRET, {
       algorithms: [JWT_ALGORITHM], // never accept "none" or a different algorithm
       issuer: JWT_ISSUER,
     });
-    return typeof payload === 'object' && payload.sub ? payload.sub : null;
+    if (typeof payload !== 'object' || !payload.sub || typeof payload.iat !== 'number') return null;
+    return { clinicId: payload.sub, issuedAt: payload.iat };
   } catch {
     return null;
   }
 };
+
+// Returns the clinic ID, or null if the token is invalid, expired, or forged
+export const verifyAccessToken = (token: string): string | null => verifyAccessTokenClaims(token)?.clinicId ?? null;
+
+// A password change logs out every session that existed before it. Tokens only record whole seconds,
+// so one issued in the same second as the change still counts (that includes the token handed back by the change itself).
+export const issuedBeforePasswordChange = (issuedAt: number, passwordChangedAt: Date | null): boolean =>
+  !!passwordChangedAt && issuedAt < Math.floor(passwordChangedAt.getTime() / 1000);
 
 // ============================================
 // API KEYS
@@ -84,14 +93,16 @@ const resolveClinicId = async (req: Request, allowed: AuthMethod[]): Promise<Aut
   const apiKey = req.get('x-api-key');
 
   if (header?.startsWith('Bearer ') && allowed.includes('jwt')) {
-    const clinicId = verifyAccessToken(header.slice('Bearer '.length).trim());
-    if (!clinicId) throw UnauthorizedError('Invalid or expired token');
+    const claims = verifyAccessTokenClaims(header.slice('Bearer '.length).trim());
+    if (!claims) throw UnauthorizedError('Invalid or expired token');
 
-    // Token may outlive the clinic (e.g. account deleted); make sure it still exists
-    const clinic = await db('clinics').where({ id: clinicId }).first('id');
-    if (!clinic) throw UnauthorizedError('Invalid or expired token');
+    // Token may outlive the clinic (account deleted) or the password it was issued for
+    const clinic = await db('clinics').where({ id: claims.clinicId }).first('id', 'password_changed_at');
+    if (!clinic || issuedBeforePasswordChange(claims.issuedAt, clinic.password_changed_at)) {
+      throw UnauthorizedError('Invalid or expired token');
+    }
 
-    return { clinicId, method: 'jwt' };
+    return { clinicId: claims.clinicId, method: 'jwt' };
   }
 
   if (apiKey && allowed.includes('api_key')) {

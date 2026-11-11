@@ -30,6 +30,10 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | POST | `/auth/register` | None |
 | POST | `/auth/login` | None |
 | GET | `/auth/me` | Login token |
+| POST | `/auth/forgot-password` | None |
+| POST | `/auth/reset-password` | None (token from the email) |
+| PUT | `/auth/password` | Login token + current password |
+| POST | `/auth/api-key` | Login token + password |
 | POST | `/integrations/{system}/webhook` | API key |
 | GET | `/notifications` | Login token or API key |
 | GET | `/notifications/{id}` | Login token or API key |
@@ -96,6 +100,43 @@ Creates a clinic account. Limited to 5 requests per hour per IP.
 
 ### GET /auth/me
 Returns `{ "clinic": { ... } }` for the logged-in clinic.
+
+### POST /auth/forgot-password
+**Request:** `{ "email": "admin@citymedical.com" }`
+
+**Response (202):** `{ "message": "If an account uses this email, a reset link is on its way." }`
+
+- **Same answer for every email:** the response is identical whether or not the email has an account, so the endpoint can't reveal who is registered.
+- **The link:** sent to the account's email, pointing to `APP_URL/reset-password?token=...`. It works once, for 60 minutes. Asking again replaces the previous link.
+- **Limits:** at most one email per account every 2 minutes.
+
+### POST /auth/reset-password
+**Request:** `{ "token": "<from the email link>", "password": "a-new-password-of-12+" }`
+
+**Response:** `204`. The clinic then logs in with the new password.
+
+- **Logs out everywhere:** every login token issued before the reset stops working.
+- **Errors:** `400` if the link is invalid, already used or expired; `422` if the password breaks the rules (12 to 72 characters).
+
+### PUT /auth/password
+Changes the password from the dashboard.
+
+**Request:** `{ "currentPassword": "...", "newPassword": "..." }`
+
+**Response (200):** `{ "token": "..." }`. Use this new token: every older token, including the one that made this request, stops working.
+
+**Errors:** `422` with a `currentPassword` field error if the current password is wrong. It's not a `401`, so the session making the request stays valid.
+
+### POST /auth/api-key
+Replaces the clinic's API key.
+
+**Request:** `{ "password": "..." }`
+
+**Response (200):** `{ "apiKey": "cn_live_...", "clinic": { ... } }`
+
+- **Shown once:** the new key appears only in this response.
+- **Old key stops immediately:** the previous key stops working at once, so update the EHR integration right away.
+- **Errors:** `422` with a `password` field error if the password is wrong.
 
 ---
 
@@ -364,13 +405,13 @@ Every error has the same shape:
 
 | Status | `error` | When |
 |--------|---------|------|
-| 400 | `bad_request` | Malformed JSON or EHR message |
+| 400 | `bad_request` | Malformed JSON or EHR message, or an invalid password reset link |
 | 401 | `unauthorized` | Missing, invalid or expired credentials, or the wrong kind for this endpoint |
 | 403 | `forbidden` | Invalid provider webhook signature |
 | 404 | `not_found` | Unknown route, or a record that doesn't exist or belongs to another clinic |
 | 409 | `conflict` | Email already registered |
 | 422 | `validation_error` | Invalid body or query parameters |
-| 429 | `rate_limit_exceeded` | Too many register or login attempts |
+| 429 | `rate_limit_exceeded` | Too many attempts on an auth endpoint (see Rate limits) |
 | 500 | `internal_error` | Unexpected server error. Internals are never exposed outside development |
 
 - **Same 404 for another clinic's records:** a record that belongs to another clinic gets the same `404` as one that doesn't exist, so ids can't be probed.
@@ -386,6 +427,8 @@ Every error has the same shape:
 Only the auth endpoints are rate-limited, per IP:
 - **Register:** 5 requests per hour.
 - **Login:** 10 failed attempts per 15 minutes; successful logins don't count.
+- **Forgot and reset password:** 10 requests per hour, combined.
+- **Change password and replace API key:** 10 failed attempts per 15 minutes.
 
 Responses include the standard `RateLimit` and `RateLimit-Policy` headers.
 

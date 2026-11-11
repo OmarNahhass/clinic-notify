@@ -14,6 +14,7 @@ export interface ClinicRow {
   api_key_prefix: string | null;
   ehr_system: EhrSystem;
   timezone: string;
+  password_changed_at: Date | null; // login tokens issued before this are no longer accepted
   created_at: Date;
   updated_at: Date;
 }

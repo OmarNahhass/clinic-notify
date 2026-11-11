@@ -61,6 +61,7 @@ interface EnvConfig {
   NOTIFICATION_RETRY_DELAY_MINUTES: number;
 
   // Security
+  APP_URL: string; // the dashboard, for links in account emails (password reset)
   CORS_ORIGIN: string;
   API_RATE_LIMIT_REQUESTS: number;
   API_RATE_LIMIT_WINDOW_MINUTES: number;
@@ -157,6 +158,7 @@ const getEnv = (): EnvConfig => {
     NOTIFICATION_RETRY_ATTEMPTS: parseInt(process.env.NOTIFICATION_RETRY_ATTEMPTS || '3', 10),
     NOTIFICATION_RETRY_DELAY_MINUTES: parseInt(process.env.NOTIFICATION_RETRY_DELAY_MINUTES || '30', 10),
 
+    APP_URL: (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, ''),
     CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:3000',
     API_RATE_LIMIT_REQUESTS: parseInt(process.env.API_RATE_LIMIT_REQUESTS || '100', 10),
     API_RATE_LIMIT_WINDOW_MINUTES: parseInt(process.env.API_RATE_LIMIT_WINDOW_MINUTES || '15', 10),
@@ -197,6 +199,10 @@ if (process.env.NODE_ENV === 'production') {
   }
   if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
     weak.push('PUBLIC_BASE_URL (must start with https://)');
+  }
+  // Password reset links carry a secret token; it must never travel over plain http
+  if (!env.APP_URL.startsWith('https://')) {
+    weak.push('APP_URL (must start with https://)');
   }
 
   if (weak.length > 0) {
