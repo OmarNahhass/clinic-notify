@@ -27,8 +27,8 @@ export const LoginPage = () => {
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError(null);
     try {
-      const { token, clinic } = await login(email, password);
-      signIn(token, clinic);
+      const { token, clinic, user } = await login(email, password);
+      signIn(token, clinic, user);
       // Back to the page they were on before being logged out, if any
       navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true });
     } catch (err) {

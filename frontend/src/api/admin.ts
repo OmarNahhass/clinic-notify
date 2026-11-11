@@ -3,7 +3,7 @@ import { api } from './client';
 // Shapes from docs/API.md#admin
 
 export const AUDIT_ACTIONS = ['read', 'create', 'update', 'delete', 'login', 'export'] as const;
-export const AUDIT_RESOURCES = ['clinic', 'patient', 'test_order', 'notification', 'call_log', 'audit_log'] as const;
+export const AUDIT_RESOURCES = ['clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log'] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export type AuditResource = (typeof AUDIT_RESOURCES)[number];
@@ -11,8 +11,9 @@ export type AuditResource = (typeof AUDIT_RESOURCES)[number];
 export interface AuditLog {
   id: string;
   occurredAt: string;
-  actorType: 'clinic' | 'api_key' | 'system';
+  actorType: 'user' | 'clinic' | 'api_key' | 'system';
   actorId: string | null;
+  actorName: string | null; // for 'user': the staff member's name
   action: AuditAction;
   resource: AuditResource;
   resourceId: string | null;
@@ -32,6 +33,7 @@ export interface AuditLogPage {
 export interface AuditFilters {
   action?: AuditAction;
   resource?: AuditResource;
+  userId?: string;
   from?: string;
   to?: string;
   page: number;

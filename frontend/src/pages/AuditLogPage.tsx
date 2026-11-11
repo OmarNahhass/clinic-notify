@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AUDIT_ACTIONS, AUDIT_RESOURCES, AuditAction, AuditLog, AuditResource, listAuditLogs } from '../api/admin';
 import { toApiError } from '../api/client';
+import { listUsers } from '../api/users';
 import { useSession } from '../auth/session';
 import { Alert, Button, SelectField } from '../components/ui';
 import { dayRange, formatDateTime } from '../utils/clinicTime';
@@ -15,6 +16,7 @@ const RESOURCE_LABELS: Record<AuditResource, string> = {
   notification: 'Notification',
   call_log: 'Call log',
   audit_log: 'Audit log',
+  user: 'Staff account',
 };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -23,10 +25,12 @@ const JOB_LABELS: Record<string, string> = {
   'notification-scheduler': 'Message scheduler',
   'retention-purge': '90-day purge',
   'twilio-status-callback': 'Twilio delivery receipt',
+  'password-reset': 'Password reset email',
 };
 
 const actorLabel = (log: AuditLog) => {
-  if (log.actorType === 'clinic') return 'Clinic login';
+  if (log.actorType === 'user') return log.actorName ?? 'Staff member';
+  if (log.actorType === 'clinic') return 'Clinic login (before staff accounts)';
   if (log.actorType === 'api_key') return 'EHR integration';
   return JOB_LABELS[log.actorId ?? ''] ?? log.actorId ?? 'System';
 };
@@ -71,10 +75,13 @@ export const AuditLogPage = () => {
   const [action, setAction] = useState<AuditAction | ''>('');
   const [resource, setResource] = useState<AuditResource | ''>('');
   const [day, setDay] = useState('');
+  const [person, setPerson] = useState('');
+  const staff = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const [page, setPage] = useState(1);
 
   const filters = {
     action: action || undefined,
+    userId: person || undefined,
     resource: resource || undefined,
     ...(day ? dayRange(day, timeZone) : {}),
     page,
@@ -95,7 +102,14 @@ export const AuditLogPage = () => {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <SelectField label="Person" value={person} onChange={(e) => {
+          setPerson(e.target.value);
+          setPage(1);
+        }}>
+          <option value="">Everyone</option>
+          {(staff.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+        </SelectField>
         <SelectField label="Action" value={action} onChange={(e) => {
           setAction(e.target.value as AuditAction | '');
           setPage(1);

@@ -23,7 +23,7 @@ const Fact = ({ label, value }: { label: string; value: ReactNode }) => (
 );
 
 const ChangePassword = () => {
-  const { clinic, signIn } = useSession();
+  const { clinic, user, signIn } = useSession();
   const { register, handleSubmit, formState, getValues, setError, reset } = useForm<{ currentPassword: string; newPassword: string; confirm: string }>();
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
 
@@ -31,7 +31,7 @@ const ChangePassword = () => {
     setMessage(null);
     try {
       const token = await changePassword(currentPassword, newPassword);
-      signIn(token, clinic!); // the old token stopped working with the change
+      signIn(token, clinic!, user!); // the old token stopped working with the change
       reset();
       setMessage({ tone: 'info', text: 'Password changed. Every other device that was logged in has been logged out.' });
     } catch (err) {
@@ -126,29 +126,38 @@ const ReplaceApiKey = () => {
 };
 
 export const SettingsPage = () => {
-  const { clinic } = useSession();
+  const { clinic, user, isAdmin } = useSession();
   return (
     <div className="space-y-4">
       <h1 className="text-xl font-semibold">Settings</h1>
-      <Section title="Clinic">
+      <Section title="Your account">
         <dl className="divide-y divide-slate-100">
-          <Fact label="Name" value={clinic!.name} />
-          <Fact label="Login email" value={clinic!.email} />
-          <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
-          <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />
+          <Fact label="Name" value={user!.name} />
+          <Fact label="Login email" value={user!.email} />
+          <Fact label="Role" value={user!.role === 'admin' ? 'Admin' : 'Staff'} />
         </dl>
-      </Section>
-      <Section title="EHR API key">
-        <div className="space-y-3">
-          <p className="text-sm text-slate-600">
-            Current key starts with <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{clinic!.apiKeyPrefix ?? '(none)'}</code>
-          </p>
-          <ReplaceApiKey />
-        </div>
       </Section>
       <Section title="Password">
         <ChangePassword />
       </Section>
+      <Section title="Clinic">
+        <dl className="divide-y divide-slate-100">
+          <Fact label="Name" value={clinic!.name} />
+          <Fact label="Contact email" value={clinic!.email} />
+          <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
+          <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />
+        </dl>
+      </Section>
+      {isAdmin && (
+        <Section title="EHR API key">
+          <div className="space-y-3">
+            <p className="text-sm text-slate-600">
+              Current key starts with <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{clinic!.apiKeyPrefix ?? '(none)'}</code>
+            </p>
+            <ReplaceApiKey />
+          </div>
+        </Section>
+      )}
     </div>
   );
 };

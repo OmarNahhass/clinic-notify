@@ -1,7 +1,7 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { setAuthToken, setUnauthorizedHandler } from '../api/client';
-import { Clinic, fetchMe } from '../api/auth';
+import { Clinic, fetchMe, User } from '../api/auth';
 
 // ============================================
 // SESSION
@@ -19,10 +19,13 @@ export type LogoutReason = 'manual' | 'idle' | 'expired';
 
 interface Session {
   clinic: Clinic | null;
+  user: User | null; // the person signed in
+  isAdmin: boolean;
   status: 'loading' | 'signed-out' | 'signed-in';
   lastLogoutReason: LogoutReason | null;
-  signIn: (token: string, clinic: Clinic) => void;
+  signIn: (token: string, clinic: Clinic, user: User) => void;
   updateClinic: (clinic: Clinic) => void; // after account changes, e.g. a new API key prefix
+  updateUser: (user: User) => void; // e.g. after an admin changes their own role
   signOut: (reason?: LogoutReason) => void;
 }
 
@@ -47,6 +50,7 @@ const writeToken = (token: string | null) => {
 export const SessionProvider = ({ children }: { children: ReactNode }) => {
   const queryClient = useQueryClient();
   const [clinic, setClinic] = useState<Clinic | null>(null);
+  const [user, setUser] = useState<User | null>(null);
   const [status, setStatus] = useState<Session['status']>(() => (readToken() ? 'loading' : 'signed-out'));
   const [lastLogoutReason, setLastLogoutReason] = useState<LogoutReason | null>(null);
 
@@ -55,14 +59,16 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setAuthToken(null);
     queryClient.clear();
     setClinic(null);
+    setUser(null);
     setStatus('signed-out');
     setLastLogoutReason(reason);
   }, [queryClient]);
 
-  const signIn = useCallback((token: string, signedIn: Clinic) => {
+  const signIn = useCallback((token: string, signedIn: Clinic, person: User) => {
     writeToken(token);
     setAuthToken(token);
     setClinic(signedIn);
+    setUser(person);
     setStatus('signed-in');
     setLastLogoutReason(null);
   }, []);
@@ -75,7 +81,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
     setAuthToken(token);
     fetchMe()
       .then((me) => {
-        setClinic(me);
+        setClinic(me.clinic);
+        setUser(me.user);
         setStatus('signed-in');
       })
       .catch(() => signOut('expired'));
@@ -98,8 +105,8 @@ export const SessionProvider = ({ children }: { children: ReactNode }) => {
   }, [status, signOut]);
 
   const value = useMemo(
-    () => ({ clinic, status, lastLogoutReason, signIn, signOut, updateClinic: setClinic }),
-    [clinic, status, lastLogoutReason, signIn, signOut]
+    () => ({ clinic, user, isAdmin: user?.role === 'admin', status, lastLogoutReason, signIn, signOut, updateClinic: setClinic, updateUser: setUser }),
+    [clinic, user, status, lastLogoutReason, signIn, signOut]
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 };

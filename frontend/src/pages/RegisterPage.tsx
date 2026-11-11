@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
-import { Clinic, register as registerClinic, RegisterInput } from '../api/auth';
+import { Clinic, register as registerClinic, RegisterInput, User } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
@@ -29,7 +29,7 @@ export const RegisterPage = () => {
   });
   const [formError, setFormError] = useState<string | null>(null);
   // Shown once after signing up; the server never returns it again
-  const [created, setCreated] = useState<{ token: string; apiKey: string; clinic: Clinic } | null>(null);
+  const [created, setCreated] = useState<{ token: string; apiKey: string; clinic: Clinic; user: User } | null>(null);
 
   const onSubmit = handleSubmit(async (input) => {
     setFormError(null);
@@ -50,7 +50,7 @@ export const RegisterPage = () => {
         <div className="space-y-4">
           <ApiKeyReveal apiKey={created.apiKey} />
           <Button className="w-full" onClick={() => {
-            signIn(created.token, created.clinic);
+            signIn(created.token, created.clinic, created.user);
             navigate('/', { replace: true });
           }}>
             I've saved it, continue
@@ -67,7 +67,10 @@ export const RegisterPage = () => {
         <TextField label="Clinic name" autoComplete="organization" autoFocus
           {...register('name', { required: 'Enter the clinic name', maxLength: { value: 255, message: 'At most 255 characters' } })}
           error={formState.errors.name?.message} />
-        <TextField label="Login email" type="email" autoComplete="username"
+        <TextField label="Your name" autoComplete="name" hint="You'll be the clinic's first admin, and can invite your colleagues"
+          {...register('adminName', { required: 'Enter your name', maxLength: { value: 255, message: 'At most 255 characters' } })}
+          error={formState.errors.adminName?.message} />
+        <TextField label="Your email" type="email" autoComplete="username"
           {...register('email', { required: 'Enter an email' })} error={formState.errors.email?.message} />
         <TextField label="Password" type="password" autoComplete="new-password" hint="12 to 72 characters"
           {...register('password', {

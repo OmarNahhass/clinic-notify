@@ -9,6 +9,7 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { StaffPage } from './pages/StaffPage';
 
 // The charting library is large, so it only loads for the page that uses it
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
@@ -24,6 +25,12 @@ const RequireSession = ({ children }: { children: ReactNode }) => {
   return <>{children}</>;
 };
 
+// Staff who follow a link to an admin page land on Callbacks instead (the API would refuse them anyway)
+const AdminOnly = ({ children }: { children: ReactNode }) => {
+  const { isAdmin } = useSession();
+  return isAdmin ? <>{children}</> : <Navigate to="/" replace />;
+};
+
 const SignedOutOnly = ({ children }: { children: ReactNode }) => {
   const { status } = useSession();
   if (status === 'loading') return <Loading />;
@@ -36,12 +43,14 @@ export const App = () => (
       <Route path="/login" element={<SignedOutOnly><LoginPage /></SignedOutOnly>} />
       <Route path="/register" element={<SignedOutOnly><RegisterPage /></SignedOutOnly>} />
       <Route path="/forgot-password" element={<SignedOutOnly><ForgotPasswordPage /></SignedOutOnly>} />
-      {/* Works signed in or out: a reset link can be opened in a tab that is still logged in */}
+      {/* Work signed in or out: a link can be opened in a tab that is still logged in */}
       <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
       <Route element={<RequireSession><Layout /></RequireSession>}>
         <Route index element={<CallbacksPage />} />
         <Route path="analytics" element={<Suspense fallback={<Loading />}><AnalyticsPage /></Suspense>} />
-        <Route path="audit-log" element={<AuditLogPage />} />
+        <Route path="audit-log" element={<AdminOnly><AuditLogPage /></AdminOnly>} />
+        <Route path="staff" element={<AdminOnly><StaffPage /></AdminOnly>} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

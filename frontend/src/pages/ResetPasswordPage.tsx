@@ -11,7 +11,8 @@ interface Form {
   confirm: string;
 }
 
-export const ResetPasswordPage = () => {
+// Also the screen an invited staff member lands on (/accept-invite): same token, same API call, friendlier words
+export const ResetPasswordPage = ({ invite = false }: { invite?: boolean }) => {
   const [token] = useState(() => new URLSearchParams(window.location.search).get('token'));
   // Then take it out of the address bar, so it doesn't linger in browser history
   useEffect(() => {
@@ -30,8 +31,9 @@ export const ResetPasswordPage = () => {
     setFormError(null);
     try {
       await resetPassword(token!, password);
-      // The reset logs out every session, including one open in this tab
-      if (status === 'signed-in') signOut('manual');
+      // A reset logs out every session, including one open in this tab. Accepting an invite is someone
+      // new, so an admin trying the link in their own tab stays signed in.
+      if (status === 'signed-in' && !invite) signOut('manual');
       setDone(true);
     } catch (err) {
       const apiError = toApiError(err);
@@ -40,11 +42,13 @@ export const ResetPasswordPage = () => {
     }
   });
 
-  const requestNew = <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">Ask for a new link</Link>;
+  const requestNew = invite
+    ? <span>Ask your clinic's admin to send the invitation again.</span>
+    : <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">Ask for a new link</Link>;
 
   if (!token) {
     return (
-      <AuthCard title="Reset link missing" footer={requestNew}>
+      <AuthCard title={invite ? 'Invitation link missing' : 'Reset link missing'} footer={requestNew}>
         <p className="text-sm text-slate-700">Open the link from your email again, or ask for a new one.</p>
       </AuthCard>
     );
@@ -52,9 +56,11 @@ export const ResetPasswordPage = () => {
 
   if (done) {
     return (
-      <AuthCard title="Password changed">
+      <AuthCard title={invite ? "You're all set" : 'Password changed'}>
         <div className="space-y-4">
-          <p className="text-sm text-slate-700">Your new password is set. For safety, every device that was logged in has been logged out.</p>
+          <p className="text-sm text-slate-700">
+            {invite ? 'Your password is set. Log in with your email and new password.' : 'Your new password is set. For safety, every device that was logged in has been logged out.'}
+          </p>
           <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>Log in</Button>
         </div>
       </AuthCard>
@@ -62,7 +68,7 @@ export const ResetPasswordPage = () => {
   }
 
   return (
-    <AuthCard title="Choose a new password" footer={formError ? requestNew : undefined}>
+    <AuthCard title={invite ? 'Set up your account' : 'Choose a new password'} footer={formError ? requestNew : undefined}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
         <TextField label="New password" type="password" autoComplete="new-password" autoFocus hint="12 to 72 characters"
@@ -76,7 +82,7 @@ export const ResetPasswordPage = () => {
           {...register('confirm', { validate: (v) => v === getValues('password') || 'Passwords do not match' })}
           error={formState.errors.confirm?.message} />
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? 'Saving…' : 'Set new password'}
+          {formState.isSubmitting ? 'Saving…' : invite ? 'Set password' : 'Set new password'}
         </Button>
       </form>
     </AuthCard>

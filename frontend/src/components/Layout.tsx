@@ -6,19 +6,20 @@ import { Button } from './ui';
 const NAV = [
   { to: '/', label: 'Callbacks' },
   { to: '/analytics', label: 'Analytics' },
-  { to: '/audit-log', label: 'Audit log' },
+  { to: '/staff', label: 'Staff', adminOnly: true },
+  { to: '/audit-log', label: 'Audit log', adminOnly: true },
   { to: '/settings', label: 'Settings' },
 ];
 
 export const Layout = () => {
-  const { clinic, signOut } = useSession();
+  const { clinic, user, isAdmin, signOut } = useSession();
   return (
     <div className="min-h-screen">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold text-teal-800">Clinic Notify</span>
           <nav className="flex gap-1">
-            {NAV.map((item) => (
+            {NAV.filter((item) => isAdmin || !item.adminOnly).map((item) => (
               <NavLink key={item.to} to={item.to} end
                 className={({ isActive }) => `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-teal-50 text-teal-900' : 'text-slate-600 hover:bg-slate-100'}`}>
                 {item.label}
@@ -26,7 +27,10 @@ export const Layout = () => {
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-3">
-            <span className="hidden text-sm text-slate-600 sm:inline">{clinic?.name}</span>
+            <span className="hidden text-right text-sm leading-tight text-slate-600 sm:block">
+              <span className="block font-medium text-slate-800">{user?.name}</span>
+              <span className="block text-xs">{clinic?.name}</span>
+            </span>
             <Button variant="secondary" onClick={() => signOut('manual')}>Log out</Button>
           </div>
         </div>

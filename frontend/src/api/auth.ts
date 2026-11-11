@@ -13,8 +13,20 @@ export interface Clinic {
   updatedAt: string;
 }
 
+// One staff member's login (docs/API.md#staff-admins-only)
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'staff';
+  status: 'active' | 'invited' | 'deactivated';
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
 export interface RegisterInput {
   name: string;
+  adminName: string;
   email: string;
   password: string;
   timezone: string;
@@ -22,12 +34,12 @@ export interface RegisterInput {
 }
 
 export const login = async (email: string, password: string) =>
-  (await api.post<{ token: string; clinic: Clinic }>('/auth/login', { email, password })).data;
+  (await api.post<{ token: string; clinic: Clinic; user: User }>('/auth/login', { email, password })).data;
 
 export const register = async (input: RegisterInput) =>
-  (await api.post<{ token: string; apiKey: string; clinic: Clinic }>('/auth/register', input)).data;
+  (await api.post<{ token: string; apiKey: string; clinic: Clinic; user: User }>('/auth/register', input)).data;
 
-export const fetchMe = async () => (await api.get<{ clinic: Clinic }>('/auth/me')).data.clinic;
+export const fetchMe = async () => (await api.get<{ clinic: Clinic; user: User }>('/auth/me')).data;
 
 export const requestPasswordReset = async (email: string) => {
   await api.post('/auth/forgot-password', { email });
