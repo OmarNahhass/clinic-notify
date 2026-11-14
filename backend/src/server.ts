@@ -107,8 +107,8 @@ if (env.NODE_ENV !== 'test') {
     });
   });
 
-  // Sends due patient notifications every minute
-  const stopScheduler = startScheduler();
+  // Sends due patient notifications (every minute by default)
+  const stopScheduler = startScheduler(env.SCHEDULER_INTERVAL_SECONDS * 1000);
   // Wipes patient contact info after 90 days without activity (docs/HIPAA.md)
   const stopRetentionJob = startRetentionJob();
 

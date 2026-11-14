@@ -1,0 +1,93 @@
+import { expect, test } from '@playwright/test';
+import { API } from './support/env';
+import { emailLink, login, logSize, PASSWORD, seedClinic } from './support/fixtures';
+
+test('forgot password: emailed link, token kept out of the address bar and Referer, works once', async ({ page }) => {
+  const account = await seedClinic();
+  const NEW = 'a-brand-new-password-123';
+
+  await page.goto('/login');
+  await page.getByRole('link', { name: 'Forgot password?' }).click();
+  await page.getByLabel('Email').fill(account.admin.email);
+  const since = logSize();
+  await page.getByRole('button', { name: 'Send reset link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  const link = await emailLink(since, 'reset-password');
+
+  const referers: string[] = [];
+  page.on('request', (r) => {
+    // Vite's dev-only client script loads before the referrer rule; it's same-origin and absent from production builds
+    if (!r.url().includes('/@vite/')) referers.push(r.headers()['referer'] ?? '');
+  });
+  await page.goto(link);
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
+  await expect(page).not.toHaveURL(/token=/);
+  await page.getByLabel('New password', { exact: true }).fill(NEW);
+  await page.getByLabel('Confirm new password').fill(NEW);
+  await page.getByRole('button', { name: 'Set new password' }).click();
+  await expect(page.getByRole('heading', { name: 'Password changed' })).toBeVisible();
+  expect(referers.filter((r) => r.includes('token='))).toEqual([]);
+
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.getByLabel('Email').fill(account.admin.email);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await expect(page.getByText('Incorrect email or password.')).toBeVisible();
+  await login(page, account.admin.email, NEW);
+
+  // The same link again
+  await page.getByRole('button', { name: 'Log out' }).click();
+  await page.goto(link);
+  await page.getByLabel('New password', { exact: true }).fill('yet-another-password-1');
+  await page.getByLabel('Confirm new password').fill('yet-another-password-1');
+  await page.getByRole('button', { name: 'Set new password' }).click();
+  await expect(page.getByText('invalid or has expired')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Ask for a new link' })).toBeVisible();
+});
+
+test('changing the password logs out the person\'s other sessions', async ({ page, browser }) => {
+  const account = await seedClinic();
+  const other = await (await browser.newContext()).newPage();
+  await login(other, account.admin.email);
+  await new Promise((r) => setTimeout(r, 1100)); // tokens count whole seconds: the other session must predate the change
+
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByLabel('Current password').fill(PASSWORD);
+  await page.getByLabel('New password', { exact: true }).fill('a-changed-password-456');
+  await page.getByLabel('Confirm new password').fill('does-not-match-at-all');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Passwords do not match')).toBeVisible();
+  await page.getByLabel('Confirm new password').fill('a-changed-password-456');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Password changed.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible(); // this tab got a fresh token
+  await other.reload();
+  await expect(other.getByText('Your session expired.')).toBeVisible();
+});
+
+test('replacing the API key: password required, shown once, old key stops at once', async ({ page }) => {
+  const account = await seedClinic();
+  const hook = (key: string) => fetch(`${API}/integrations/mock/webhook`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-api-key': key }, body: JSON.stringify([]),
+  });
+  expect((await hook(account.apiKey)).status).toBe(400); // accepted key (empty batch is a 400, not a 401)
+
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.locator('main')).toContainText(account.apiKey.slice(0, 12));
+  await page.getByRole('button', { name: 'Replace API key…' }).click();
+  await page.getByLabel('Your password').fill('wrong-password-123');
+  await page.getByRole('button', { name: 'Replace key' }).click();
+  await expect(page.getByText('Password is incorrect')).toBeVisible();
+
+  await page.getByLabel('Your password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Replace key' }).click();
+  await expect(page.getByText('Your previous key has stopped working')).toBeVisible();
+  const newKey = await page.locator('code', { hasText: 'cn_live_' }).last().innerText();
+  expect(newKey).not.toBe(account.apiKey);
+  expect((await hook(account.apiKey)).status).toBe(401);
+  expect((await hook(newKey)).status).toBe(400);
+});

@@ -39,7 +39,7 @@ The API **refuses to start in production** if any of these are missing, or if a 
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | SMS sending, and verifying Twilio's webhooks. |
 | `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Email sending (patient messages and password reset). |
 
-Optional, with defaults: `PORT` (5000), `LOG_LEVEL` (info), `JWT_EXPIRY` (7d), `DEFAULT_TURNAROUND_HOURS` (48), `NOTIFICATION_RETRY_ATTEMPTS` (3), `NOTIFICATION_RETRY_DELAY_MINUTES` (30). `NODE_ENV=production` is set by the image.
+Optional, with defaults: `PORT` (5000), `LOG_LEVEL` (info), `JWT_EXPIRY` (7d), `DEFAULT_TURNAROUND_HOURS` (48), `NOTIFICATION_RETRY_ATTEMPTS` (3), `NOTIFICATION_RETRY_DELAY_MINUTES` (30), `SCHEDULER_INTERVAL_SECONDS` (60). `NODE_ENV=production` is set by the image.
 
 The dashboard is configured at build time and start time:
 - **`VITE_API_URL` (build argument):** the API URL including `/api/v1`. It's compiled in, so build once per environment.
@@ -64,7 +64,13 @@ The dashboard is configured at build time and start time:
 
 ## Releasing
 
-1. **Run the tests:** `cd backend && npm test`, then `cd frontend && npx tsc --noEmit && npm run build`.
+1. **Check CI is green** for the commit you're releasing. GitHub Actions runs:
+   - the backend tests
+   - the browser tests
+   - the dashboard build
+   - both image builds
+
+   Locally: `cd backend && npm test`, then `cd frontend && npm run e2e && npm run build`.
 2. **Build both images** and tag them with the release.
 3. **Run migrations** with the new API image: `npm run migrate:prod`. Migrations only add things, so the previous release keeps working against the new schema while the rollout happens.
 4. **Roll out the API, then the dashboard.**

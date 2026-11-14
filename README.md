@@ -32,7 +32,7 @@
 | API | Node.js, TypeScript, Express, Knex, PostgreSQL 16 |
 | Dashboard | React 18, TypeScript, Vite, Tailwind CSS, TanStack Query, Recharts |
 | Messaging | Twilio (SMS), SendGrid (email) |
-| Tests | Jest against a real Postgres (backend) |
+| Tests | Jest against a real Postgres (backend), Playwright in Chrome (end to end), GitHub Actions CI |
 | Deployment | Docker images for the API and the dashboard; see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) |
 
 ## Project layout
@@ -99,7 +99,11 @@ Needs Node.js 18+ (22 recommended) and Docker Desktop. No Twilio or SendGrid acc
    ```
    Within a minute the scheduler "sends" the text (look in the API log), and the callback shows up on the day of its window.
 
-**Tests:** `cd backend && npm test` (Docker must be running; tests use their own `clinic_notify_test` database).
+**Tests** (Docker must be running; each uses its own database, never your dev data):
+- **Backend:** `cd backend && npm test` (Jest, `clinic_notify_test`)
+- **Browser:** `cd frontend && npm run e2e` (Playwright, `clinic_notify_e2e`). It starts its own API and dashboard on ports 5100 and 3100, and drives your installed Chrome.
+
+GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`), plus the dashboard build and both Docker images.
 
 **Never put real patient data in a local database.**
 

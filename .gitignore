@@ -53,3 +53,8 @@ docker-compose.override.yml
 *.key
 *.pem
 secrets.json
+
+# Browser test output (frontend/e2e)
+frontend/e2e/.output/
+frontend/playwright-report/
+frontend/test-results/

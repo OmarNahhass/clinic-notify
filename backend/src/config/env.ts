@@ -59,6 +59,7 @@ interface EnvConfig {
   DEFAULT_TURNAROUND_HOURS: number;
   NOTIFICATION_RETRY_ATTEMPTS: number;
   NOTIFICATION_RETRY_DELAY_MINUTES: number;
+  SCHEDULER_INTERVAL_SECONDS: number; // how often due messages are picked up; browser tests shorten it
 
   // Security
   APP_URL: string; // the dashboard, for links in account emails (password reset)
@@ -157,6 +158,7 @@ const getEnv = (): EnvConfig => {
     DEFAULT_TURNAROUND_HOURS: parseInt(process.env.DEFAULT_TURNAROUND_HOURS || '48', 10),
     NOTIFICATION_RETRY_ATTEMPTS: parseInt(process.env.NOTIFICATION_RETRY_ATTEMPTS || '3', 10),
     NOTIFICATION_RETRY_DELAY_MINUTES: parseInt(process.env.NOTIFICATION_RETRY_DELAY_MINUTES || '30', 10),
+    SCHEDULER_INTERVAL_SECONDS: Math.max(1, parseInt(process.env.SCHEDULER_INTERVAL_SECONDS || '60', 10) || 60),
 
     APP_URL: (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, ''),
     CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:3000',
