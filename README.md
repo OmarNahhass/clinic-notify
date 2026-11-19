@@ -107,6 +107,32 @@ GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`), plu
 
 **Never put real patient data in a local database.**
 
+## Demo
+
+To show Clinic Notify to a clinic, run a fully fake clinic with two weeks of history:
+
+```bash
+docker compose up -d postgres
+cd backend && npm run demo        # seeds clinic_notify_demo and starts the API
+cd frontend && npm run dev       # in a second terminal
+```
+
+Log in at http://localhost:3000 as `demo@example.com` / `demo-clinic-notify` (Dana Rivera, admin).
+
+**What's in it:** Riverside Family Medicine has:
+- about 45 lab orders, with callbacks every weekday from two weeks ago to two days ahead
+- texts that were delivered, failed, opted out or cancelled
+- call outcomes, with some patients still to call today
+- four staff members, one of them with an invitation still pending
+- a matching audit trail
+
+**Details:**
+- **Dates:** everything is relative to today.
+- **Fictional data:** names are invented, phone numbers use the 555-01xx range reserved for fiction, and emails use example.com.
+- **Fresh every time:** each run resets the demo database, so the demo starts clean.
+- **Separate:** it runs in its own `clinic_notify_demo` database with its own keys, never your dev data. It refuses to run in production, or against any database whose name doesn't contain "demo".
+- **Seed only:** `npm run demo:seed` resets and seeds without starting the API.
+
 ## Documentation
 
 - [docs/API.md](docs/API.md): every endpoint, request and response

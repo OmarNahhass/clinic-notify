@@ -12,7 +12,9 @@
     "migrate": "knex --knexfile src/database/knexfile.ts migrate:latest",
     "migrate:rollback": "knex --knexfile src/database/knexfile.ts migrate:rollback",
     "migrate:make": "knex --knexfile src/database/knexfile.ts migrate:make",
-    "migrate:prod": "knex --knexfile dist/database/knexfile.js migrate:latest"
+    "migrate:prod": "knex --knexfile dist/database/knexfile.js migrate:latest",
+    "demo": "ts-node --transpile-only scripts/demo.ts --serve",
+    "demo:seed": "ts-node --transpile-only scripts/demo.ts"
   },
   "dependencies": {
     "@sendgrid/mail": "^7.7.0",

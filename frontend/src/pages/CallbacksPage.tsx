@@ -89,6 +89,8 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
                 {showHistory ? 'Hide calls' : 'All calls'}
               </button>
             </p>
+          ) : item.test.status === 'cancelled' ? (
+            <p className="text-xs text-slate-600">Order cancelled in the EHR: no callback needed</p>
           ) : (
             <p className="text-xs font-medium text-amber-800">Not called yet</p>
           )}
