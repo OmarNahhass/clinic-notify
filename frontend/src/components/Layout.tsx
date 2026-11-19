@@ -18,7 +18,8 @@ export const Layout = () => {
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold text-teal-800">Clinic Notify</span>
-          <nav className="flex gap-1">
+          {/* Phones: its own full-width row that wraps, so wide system fonts (Android, Linux) never push the page sideways */}
+          <nav className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto">
             {NAV.filter((item) => isAdmin || !item.adminOnly).map((item) => (
               <NavLink key={item.to} to={item.to} end
                 className={({ isActive }) => `rounded-md px-3 py-1.5 text-sm font-medium ${isActive ? 'bg-teal-50 text-teal-900' : 'text-slate-600 hover:bg-slate-100'}`}>

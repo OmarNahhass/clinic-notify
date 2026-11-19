@@ -17,7 +17,11 @@ const browserTimezone = () => {
 
 const allTimezones = (): string[] => {
   const supported = (Intl as unknown as { supportedValuesOf?: (key: string) => string[] }).supportedValuesOf;
-  return supported ? supported('timeZone') : ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+  const zones = supported ? supported('timeZone') : ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
+  // The browser's own zone must be selectable, or the form starts with an empty, unsubmittable choice.
+  // It may be missing: "UTC" or an older alias like "Asia/Calcutta" aren't in the browser's canonical list.
+  const own = browserTimezone();
+  return zones.includes(own) ? zones : [own, ...zones];
 };
 
 export const RegisterPage = () => {

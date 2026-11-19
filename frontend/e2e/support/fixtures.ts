@@ -120,7 +120,8 @@ export const twilioReply = async (from: string, body: string) => {
 };
 
 export const noSidewaysScroll = async (page: Page) => {
-  await page.setViewportSize({ width: 390, height: 800 });
+  // 320 px: the narrowest common phone, and wide enough a margin that wider system fonts (Linux CI, Android) pass too
+  await page.setViewportSize({ width: 320, height: 800 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize({ width: 1280, height: 720 });
 };

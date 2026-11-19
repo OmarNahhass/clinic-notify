@@ -1,28 +1,38 @@
 import { expect, test } from '@playwright/test';
 import { login, PASSWORD, seedClinic } from './support/fixtures';
 
-test('sign up through the form: the API key is shown once, then an empty Callbacks screen', async ({ page }) => {
-  await page.goto('/');
-  await expect(page).toHaveURL(/\/login$/);
-  await page.getByRole('link', { name: 'Create an account' }).click();
+// A browser reporting "UTC" (as CI's does) once got an empty, unsubmittable timezone dropdown
+test.describe('with the browser in UTC', () => {
+  test.use({ timezoneId: 'UTC' });
 
-  await page.getByLabel('Clinic name').fill('Maple Family Clinic');
-  await page.getByLabel('Your name').fill('Dana Admin');
-  await page.getByLabel('Your email').fill(`signup-${Date.now()}@example.com`);
-  await page.getByLabel('Password').fill('short');
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByText('At least 12 characters')).toBeVisible();
+  test('sign up through the form: the API key is shown once, then an empty Callbacks screen', async ({ page }) => {
+    await page.goto('/');
+    await expect(page).toHaveURL(/\/login$/);
+    await page.getByRole('link', { name: 'Create an account' }).click();
 
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('heading', { name: 'Save your API key' })).toBeVisible();
-  await expect(page.locator('code')).toHaveText(/^cn_live_/);
+    await page.getByLabel('Clinic name').fill('Maple Family Clinic');
+    await page.getByLabel('Your name').fill('Dana Admin');
+    await page.getByLabel('Your email').fill(`signup-${Date.now()}@example.com`);
+    await page.getByLabel('Password').fill('short');
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByText('At least 12 characters')).toBeVisible();
 
-  await page.getByRole('button', { name: /saved it/ }).click();
-  await expect(page.getByText('No callbacks on this day')).toBeVisible();
-  await expect(page.locator('header')).toContainText('Dana Admin');
-  // The login token lives only in this tab
-  expect(await page.evaluate(() => [!!sessionStorage.getItem('clinic-notify.token'), localStorage.length])).toEqual([true, 0]);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Create account' }).click();
+    await expect(page.getByRole('heading', { name: 'Save your API key' })).toBeVisible();
+    await expect(page.locator('code')).toHaveText(/^cn_live_/);
+
+    await page.getByRole('button', { name: /saved it/ }).click();
+    await expect(page.getByText('No callbacks on this day')).toBeVisible();
+    await expect(page.locator('header')).toContainText('Dana Admin');
+    // The login token lives only in this tab
+    expect(await page.evaluate(() => [!!sessionStorage.getItem('clinic-notify.token'), localStorage.length])).toEqual([true, 0]);
+  });
+
+  test("the timezone defaults to the browser's own, even when it's UTC", async ({ page }) => {
+    await page.goto('/register');
+    await expect(page.getByLabel('Clinic timezone')).toHaveValue('UTC');
+  });
 });
 
 test('wrong password, then log in and out', async ({ page }) => {

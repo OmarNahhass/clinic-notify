@@ -47,7 +47,8 @@ test('forgot password: emailed link, token kept out of the address bar and Refer
 
 test('changing the password logs out the person\'s other sessions', async ({ page, browser }) => {
   const account = await seedClinic();
-  const other = await (await browser.newContext()).newPage();
+  const otherContext = await browser.newContext();
+  const other = await otherContext.newPage();
   await login(other, account.admin.email);
   await new Promise((r) => setTimeout(r, 1100)); // tokens count whole seconds: the other session must predate the change
 
@@ -66,6 +67,7 @@ test('changing the password logs out the person\'s other sessions', async ({ pag
   await expect(page.getByRole('heading', { name: 'Settings' })).toBeVisible(); // this tab got a fresh token
   await other.reload();
   await expect(other.getByText('Your session expired.')).toBeVisible();
+  await otherContext.close(); // a leaked context ends up in the next test's failure screenshots
 });
 
 test('replacing the API key: password required, shown once, old key stops at once', async ({ page }) => {
