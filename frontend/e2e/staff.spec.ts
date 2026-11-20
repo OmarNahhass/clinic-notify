@@ -40,6 +40,7 @@ test('an admin invites a colleague, who joins as staff; deactivating them ends t
   await colleague.getByRole('link', { name: 'Settings' }).click();
   await expect(colleague.locator('main')).toContainText('Sam Nurse');
   await expect(colleague.locator('main')).not.toContainText('EHR API key');
+  await expect(colleague.locator('main')).not.toContainText('Export your data');
 
   // ---- The last admin can't step down ----
   await page.reload();

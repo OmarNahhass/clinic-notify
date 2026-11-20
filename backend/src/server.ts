@@ -33,6 +33,8 @@ app.use(helmet());
 app.use(cors({
   origin: env.CORS_ORIGIN,
   credentials: true,
+  // The dashboard is on another origin; without this it can't read the export's file name
+  exposedHeaders: ['Content-Disposition'],
 }));
 
 // Body parsing middleware

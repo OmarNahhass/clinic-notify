@@ -45,6 +45,7 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | GET | `/analytics/dashboard` | Login token |
 | GET | `/admin/audit-logs` | Admin login token |
 | DELETE | `/admin/patients/{id}` | Admin login token |
+| GET | `/admin/export` | Admin login token |
 | GET | `/users` | Admin login token |
 | POST | `/users` | Admin login token |
 | PATCH | `/users/{id}` | Admin login token |
@@ -395,6 +396,14 @@ This is not an opt-out. If the EHR sends a new order for the same person, they a
 Patient ids come from the `patient.id` field of a notification.
 
 ---
+
+### GET /admin/export
+Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `orders.csv`, `notifications.csv`, `calls.csv`, `staff.csv`, `audit_log.csv` and a `README.txt` describing them.
+
+- **Response:** `200`, `Content-Type: application/zip`, with a file name like `clinic-notify-export-2026-11-20.zip` in `Content-Disposition`. It's never cached.
+- **What's left out:** patient names, phone numbers, emails and raw EHR patient ids (minimum necessary). Rows link to patients by EHR order number.
+- **The files:** times are in UTC. The CSVs open in Excel, and cells that could run as spreadsheet formulas are neutralised.
+- **Audited:** each export is recorded as an `export` action.
 
 ## Staff (admins only)
 

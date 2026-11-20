@@ -234,7 +234,7 @@ Patient contact info is deleted after 90 days without activity, or any time you 
 We notify you within 48 hours and provide a forensic report within 60 days.
 
 **Q: Can patients request their data?**
-Yes. Clinics should handle patient data requests. Clinic Notify can export data via API.
+Clinics handle patient data requests. Admins can download all of the clinic's Clinic Notify data at any time (Settings → Export your data): orders, messages, logged calls, staff and the audit log, as CSV files. The export leaves out patient names and contact details, which the clinic already holds in its EHR.
 
 **Q: Do you sell or share patient data?**
 No. We only use PHI to provide the notification service. No marketing, no analytics, no third-party access.

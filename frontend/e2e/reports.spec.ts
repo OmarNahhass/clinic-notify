@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { expect, test, type Page } from '@playwright/test';
 import { API } from './support/env';
 import { db, login, noSidewaysScroll, seedClinic, sendOrders, waitForScheduler } from './support/fixtures';
@@ -67,4 +68,23 @@ test('audit log: filters, redacted details, and its own reads are recorded', asy
   await page.getByLabel('Record type').selectOption('audit_log');
   await expect(page.locator('tbody tr').first()).toContainText('Audit log');
   await noSidewaysScroll(page);
+});
+
+test('admins download all clinic data as a ZIP', async ({ page }) => {
+  const account = await seedClinic();
+  await sendOrders(account.apiKey, [{ orderId: 'EXP-1', testType: 'Lipid Panel', patient: { id: 'X1', name: 'Ann Poe', phone: '+12025550188' } }]);
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Settings' }).click();
+
+  const downloading = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download all data' }).click();
+  const download = await downloading;
+  expect(download.suggestedFilename()).toMatch(/^clinic-notify-export-\d{4}-\d{2}-\d{2}\.zip$/);
+  await expect(page.getByText(/^Downloaded clinic-notify-export-/)).toBeVisible();
+
+  const file = await fs.promises.readFile(await download.path());
+  expect(file.subarray(0, 2).toString()).toBe('PK'); // a ZIP archive
+  for (const name of ['README.txt', 'orders.csv', 'notifications.csv', 'calls.csv', 'staff.csv', 'audit_log.csv']) {
+    expect(file.includes(Buffer.from(name))).toBe(true); // entry names are stored uncompressed
+  }
 });

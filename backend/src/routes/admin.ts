@@ -3,6 +3,7 @@ import Joi from 'joi';
 import { db } from '../services/database';
 import { auditRequest } from '../services/audit';
 import { wipePatient } from '../services/retention';
+import { buildClinicExport } from '../services/dataExport';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 
@@ -11,6 +12,7 @@ import { asyncHandler, NotFoundError, ValidationError } from '../middleware/erro
 // ============================================
 //   GET    /audit-logs        this clinic's HIPAA audit trail (filters + pagination)
 //   DELETE /patients/:id      delete a patient's contact info and stop all messages to them
+//   GET    /export            everything the clinic has here, as CSV files in a ZIP (no patient contact info)
 //
 // Dashboard admins only (JWT + admin role): never something an EHR integration or regular staff do.
 
@@ -148,6 +150,30 @@ router.delete(
     });
 
     res.sendStatus(204);
+  })
+);
+
+// ============================================
+// GET /export
+// ============================================
+// See services/dataExport.ts for what is (and deliberately isn't) included.
+
+router.get(
+  '/export',
+  authenticate(['jwt']),
+  requireAdmin,
+  asyncHandler(async (req: Request, res: Response) => {
+    const exportedAt = new Date();
+    const { zip, counts } = await buildClinicExport(req.auth!.clinicId, exportedAt);
+
+    await auditRequest(req, { action: 'export', resource: 'clinic', resourceId: req.auth!.clinicId, newValue: { files: counts } });
+
+    res.set({
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="clinic-notify-export-${exportedAt.toISOString().slice(0, 10)}.zip"`,
+      'Cache-Control': 'no-store', // clinic data: never kept by browsers or proxies
+    });
+    res.send(zip);
   })
 );
 

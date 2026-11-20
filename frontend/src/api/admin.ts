@@ -45,3 +45,16 @@ export const listAuditLogs = async (filters: AuditFilters) =>
 export const deletePatient = async (patientId: string) => {
   await api.delete(`/admin/patients/${patientId}`);
 };
+
+// The whole clinic as a ZIP of CSV files; the browser saves it under the server's file name
+export const downloadExport = async () => {
+  const res = await api.get<Blob>('/admin/export', { responseType: 'blob', timeout: 120_000 });
+  const name = /filename="([^"]+)"/.exec(res.headers['content-disposition'] ?? '')?.[1] ?? 'clinic-notify-export.zip';
+  const url = URL.createObjectURL(res.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+  return name;
+};

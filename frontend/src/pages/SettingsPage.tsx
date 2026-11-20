@@ -1,5 +1,6 @@
 import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { downloadExport } from '../api/admin';
 import { changePassword, replaceApiKey } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
@@ -60,6 +61,31 @@ const ChangePassword = () => {
         error={formState.errors.confirm?.message} />
       <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? 'Saving…' : 'Change password'}</Button>
     </form>
+  );
+};
+
+const ExportData = () => {
+  const [state, setState] = useState<{ busy: boolean; done?: string; error?: string }>({ busy: false });
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-slate-600">
+        Download everything for this clinic as spreadsheet files (CSV) in a ZIP: lab orders, messages, logged calls, staff and the
+        audit log. Patient names and contact details are not included; look patients up in your EHR by order number.
+      </p>
+      <p className="text-sm text-slate-600">The file contains clinic records. Store it as carefully as anything else from your EHR.</p>
+      {state.done && <Alert tone="info">Downloaded {state.done}.</Alert>}
+      {state.error && <Alert>The export failed. {state.error}</Alert>}
+      <Button variant="secondary" disabled={state.busy} onClick={async () => {
+        setState({ busy: true });
+        try {
+          setState({ busy: false, done: await downloadExport() });
+        } catch (err) {
+          setState({ busy: false, error: toApiError(err).message });
+        }
+      }}>
+        {state.busy ? 'Preparing…' : 'Download all data'}
+      </Button>
+    </div>
   );
 };
 
@@ -156,6 +182,11 @@ export const SettingsPage = () => {
             </p>
             <ReplaceApiKey />
           </div>
+        </Section>
+      )}
+      {isAdmin && (
+        <Section title="Export your data">
+          <ExportData />
         </Section>
       )}
     </div>
