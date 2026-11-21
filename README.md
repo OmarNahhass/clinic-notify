@@ -107,6 +107,18 @@ GitHub Actions runs all of these on every push (`.github/workflows/ci.yml`), plu
 
 **Never put real patient data in a local database.**
 
+## Sending a real message to yourself
+
+With SendGrid (or Twilio) settings in `backend/.env`, send one fake lab order to your own inbox or phone through the real system:
+
+```bash
+cd backend
+npm run try:message -- --email you@example.com
+npm run try:message -- --phone +15551234567     # Twilio; trial accounts can only text verified numbers
+```
+
+It prints whether the message went out, with hints if the provider refused it, and a dashboard login for the "Try-it Clinic" where the order appears. If it's night where you are, it uses a timezone where it's daytime, since messages are only sent 8 AM to 9 PM clinic time.
+
 ## Demo
 
 To show Clinic Notify to a clinic, run a fully fake clinic with two weeks of history:

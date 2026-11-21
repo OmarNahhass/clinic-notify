@@ -14,7 +14,8 @@
     "migrate:make": "knex --knexfile src/database/knexfile.ts migrate:make",
     "migrate:prod": "knex --knexfile dist/database/knexfile.js migrate:latest",
     "demo": "ts-node --transpile-only scripts/demo.ts --serve",
-    "demo:seed": "ts-node --transpile-only scripts/demo.ts"
+    "demo:seed": "ts-node --transpile-only scripts/demo.ts",
+    "try:message": "ts-node --transpile-only scripts/try-message.ts"
   },
   "dependencies": {
     "@sendgrid/mail": "^7.7.0",
