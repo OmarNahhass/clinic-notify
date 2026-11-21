@@ -1,8 +1,17 @@
-# HIPAA Compliance Guide
+# HIPAA Guide
 
-## Overview
+## Current status
 
-Clinic Notify is designed to be HIPAA-compliant. This document outlines our security controls and your responsibilities as a covered entity or business associate.
+**Clinic Notify is pre-launch and has not yet handled real patient data.** It is built and run by one person.
+
+The software includes the technical safeguards HIPAA expects (below). The legal and operational pieces are still being put in place, and **no real patient data will be accepted until they are done**:
+
+- **Vendor BAAs:** not signed yet, with the hosting provider, Twilio (SMS) or SendGrid (email).
+- **Your BAA:** the Business Associate Agreement Clinic Notify will sign with your clinic is being prepared, and will be reviewed by a healthcare lawyer.
+- **Production hosting:** not set up yet.
+- **SOC 2:** not started (see the FAQ).
+
+This document is updated as each item is completed.
 
 ## Data Handling
 
@@ -25,27 +34,26 @@ Test types are shown to clinic staff only. Patient messages never name the test.
 - ❌ Clinical impressions
 - ❌ Insurance information
 
-## Security Controls
+## Security Controls (built into the software)
 
 ### Encryption at Rest
 - **Algorithm:** AES-256-GCM, which also detects tampering. Each value gets a fresh random IV.
 - **Where:** in the application, before data reaches the database. The database only ever holds ciphertext for the patient's name, phone and email, so a database dump or backup alone doesn't reveal them.
 - **Identifiers:** EHR patient ids are stored as an HMAC-SHA256 hash with a secret key, not encrypted, so they can be matched but not read back.
-- **Key Management:** `ENCRYPTION_KEY`, from AWS Secrets Manager in production. Losing the key means losing access to the encrypted data, so it must be backed up securely.
+- **Key Management:** `ENCRYPTION_KEY`, kept in the hosting provider's secrets manager in production. Losing the key means losing access to the encrypted data, so it must be backed up securely.
 
 ### Encryption in Transit
-- **Protocol:** TLS 1.2+
-- **Cipher Suites:** Only strong ciphers (no SSLv3, RC4)
-- **Certificate:** Valid SSL/TLS certificate (AWS Certificate Manager)
-- **HSTS:** HTTP Strict-Transport-Security enabled
+- **HTTPS only:** in production, the server refuses to start unless its public addresses are `https://`. TLS itself is provided by the hosting provider's load balancer, which will be configured for TLS 1.2 or newer.
+- **HSTS:** both the API and the dashboard send HTTP Strict-Transport-Security, so browsers only ever connect over HTTPS.
 
 ### Access Control
 - **Authentication:**
   - **Dashboard logins:** JWT, 7-day expiry, HS256 only.
   - **EHR systems:** API keys. Only a hash of each key is stored.
   - **Passwords:** hashed with bcrypt.
+  - **Idle logout:** the dashboard logs staff out after 15 minutes without activity.
 - **Accounts:** every staff member has their own login, so the audit trail names who did what.
-  - **Admins** invite and deactivate staff, replace the API key, view the audit log and delete patient data.
+  - **Admins** invite and deactivate staff, replace the API key, view the audit log, export data and delete patient data.
   - **Staff** work callbacks and view analytics.
   - **Deactivation** ends a person's access immediately, and a clinic can never lose its last admin.
 - **Clinic Isolation:** each clinic only sees its own data. Another clinic's records return the same "not found" as records that don't exist.
@@ -53,6 +61,7 @@ Test types are shown to clinic staff only. Patient messages never name the test.
 - **Rate Limiting:**
   - **Login:** 10 failed attempts per 15 minutes per IP.
   - **Registration:** 5 per hour per IP.
+  - **Password reset:** 10 requests per hour per IP.
 - **Provider webhooks:** Twilio callbacks must carry a valid signature.
 
 ### Audit Logging
@@ -60,7 +69,7 @@ Every read and change of PHI is logged. That covers:
 - staff viewing notifications or the audit log
 - EHR messages creating or updating patients
 - the scheduler reading contact info to send a message
-- deletions and the 90-day purge
+- deletions, data exports and the 90-day purge
 
 Each change is recorded together with the change itself, so a change can't exist without its audit record.
 
@@ -80,38 +89,40 @@ Each change is recorded together with the change itself, so a change can't exist
 - **Redacted when written:** PHI fields appear only as `"[encrypted]"` and secrets as `"[redacted]"`. The log shows that a field changed, never its value.
 - **Append-only:** a database trigger blocks any update or delete of audit rows.
 - **Two copies:** each record goes to the `audit_trail` table and, in production, to `logs/audit.log`. That log starts a new file every 50 MB, and old files are never deleted.
-- **Clinic access:** clinics can view their own trail through `GET /api/v1/admin/audit-logs`.
+- **Clinic access:** admins can view their clinic's trail in the dashboard (Audit log), and download it (Settings → Export your data).
 
 **Retention:** 6 years minimum (per HIPAA). Audit records are never purged.
 
-### Intrusion Detection
-- **Monitoring:** CloudWatch logs + alarms
-- **Alerts:** Failed login attempts, data exfiltration patterns
-- **Incident Response:** On-call 24/7, response within 1 hour
+### Security Event Logging
+The application logs security events: failed logins, rate-limit hits, invalid webhook signatures and invalid reset links.
+
+Automated alerting on these events is **planned**, and will be set up together with production hosting. Until then, they are reviewed manually.
+
+### Automated Testing
+Every code change runs over 200 automated backend tests and a set of browser tests before it can be released. These include checks that:
+- patient details never appear in logs, exports or API responses
+- clinics can't see each other's data
+- staff can't reach admin-only actions
 
 ## Business Associate Agreement (BAA)
 
-### What You Need
-Before using Clinic Notify, sign a Business Associate Agreement (BAA). This:
-- Outlines our duties as a Business Associate
-- Defines liability if there's a breach
-- Specifies data retention + deletion
-- Requires HIPAA compliance from us
+A BAA is the contract HIPAA requires before a clinic shares patient data with an outside service like Clinic Notify.
 
-**Template Location:** `/docs/BAA_TEMPLATE.md`
+- **Before any patient data:** Clinic Notify will sign a BAA with each clinic before it handles any of that clinic's patient data. The agreement is being prepared with a healthcare lawyer. Contact us (below) to review it.
+- **Vendors:** Clinic Notify will also sign a BAA with each vendor that handles patient data on its behalf (see Third-Party Vendors). Clinics don't need their own agreements with those vendors.
 
-### What We Guarantee
-✅ Implement and maintain safeguards
-✅ Limit access to authorized personnel
-✅ Encrypt PHI at rest and in transit
-✅ Maintain audit logs for 6 years
-✅ Report breaches within 60 days
+### What We Commit To
+✅ Implement and maintain the safeguards described in this document
+✅ Limit access to patient data to what the service needs
+✅ Encrypt patient data at rest and in transit
+✅ Keep audit logs for 6 years
+✅ Report breaches as HIPAA requires (see below)
 ✅ Cooperate with HIPAA investigations
-✅ Delete/return data upon contract termination
+✅ Return or delete your data when the agreement ends
 
-### What You Guarantee
+### What Your Clinic Commits To
 ✅ Only access data for legitimate purposes
-✅ Notify patients of breaches (if applicable)
+✅ Notify patients of breaches when required
 ✅ Implement administrative safeguards
 ✅ Train staff on HIPAA compliance
 ✅ Have a breach response plan
@@ -119,53 +130,44 @@ Before using Clinic Notify, sign a Business Associate Agreement (BAA). This:
 
 ## Data Breach Response
 
-If we discover a breach:
+If we discover a breach of your patients' data, we will:
 
-1. **Immediate (within 24 hours):**
-   - Investigate scope (which records, which fields)
-   - Isolate affected systems
-   - Preserve audit logs
+1. **Act immediately:**
+   - contain it (revoke access, rotate keys, take affected systems offline if needed)
+   - preserve the audit logs
+   - work out which records and fields were affected
+2. **Notify your clinic** by email and phone **without unreasonable delay**. HIPAA sets the outer limit for this at 60 days after discovery. Our aim is to tell you within days, not weeks.
+3. **Tell you what we know:** what happened, which patients and data were involved, and what we've done. We'll then support you with the patient and regulator notifications HIPAA requires of your clinic.
 
-2. **Within 48 hours:**
-   - Notify clinic via email + phone
-   - Provide initial incident report
-   - Recommend next steps
+**Your Clinic's Role** (HIPAA's requirements for covered entities):
+- Notify affected patients without unreasonable delay, and no later than 60 days after discovery.
+- Report to HHS (Health & Human Services): within 60 days if 500 or more people are affected, otherwise in an annual report.
+- Document everything.
 
-3. **Within 60 days:**
-   - Full forensic report
-   - Individual notification letters (if required)
-   - Credit monitoring offer (if required)
-   - Documentation for regulatory filing
+## Security Features
 
-**Your Clinic's Role:**
-- Notify affected patients within 60 days
-- Notify HHS (Health & Human Services) if 500+ people
-- Document everything
+### In the Software Today
+- [x] **Encryption:** AES-256-GCM for patient name, phone and email
+- [x] **Access Control:** Per-person logins with admin/staff roles; each clinic isolated to its own data
+- [x] **Audit Logs:** All reads/writes logged, append-only, 6-year retention
+- [x] **Authentication:** JWT + hashed API keys; bcrypt passwords; idle logout
+- [x] **Password Policy:** 12–72 characters, login rate-limited
+- [x] **Data Retention:** Contact info purged after 90 days without activity
+- [x] **Data Export:** Admins can download all clinic data at any time
+- [x] **Automated Tests:** Run on every change
 
-## Minimum Required Security Features
+### Before the First Real Patient (not done yet)
+- [ ] **Vendor BAAs:** Signed with the hosting provider, Twilio and SendGrid
+- [ ] **Clinic BAA:** Reviewed by a healthcare lawyer
+- [ ] **Production Hosting:** HTTPS, encrypted database with automated backups, secrets manager
+- [ ] **Monitoring:** Alerts on security events and downtime
+- [ ] **Incident Plan:** Written breach response steps
+- [ ] **Security Review:** An independent review of the code and the hosting setup
 
-### Before Going Live
-
-- [ ] **Encryption:** AES-256 for all PHI fields
-- [ ] **Access Control:** Per-person logins with admin/staff roles; each clinic isolated to its own data
-- [ ] **Audit Logs:** All reads/writes logged (6-year retention)
-- [ ] **Authentication:** JWT + API keys (no plain text)
-- [ ] **TLS:** All traffic encrypted (1.2+)
-- [ ] **Password Policy:** 12–72 characters, bcrypt-hashed, login rate-limited
-- [ ] **Data Retention:** Contact info purged after 90 days without activity
-- [ ] **BAA Signed:** Legal agreement in place
-- [ ] **Incident Response:** On-call team + playbook
-- [ ] **Annual Audit:** Security audit completed
-
-### Ongoing
-
-- [ ] **Patch Management:** Security updates within 48 hours
-- [ ] **Penetration Testing:** Annual third-party test
-- [ ] **Vulnerability Scanning:** Weekly automated scans
-- [ ] **Backup Testing:** Monthly restore verification
-- [ ] **Staff Training:** Annual HIPAA certification
-- [ ] **Disaster Recovery:** RTO ≤ 4 hours, RPO ≤ 1 hour
-- [ ] **Compliance Reviews:** Quarterly self-assessment
+### Ongoing (once live)
+- [ ] **Updates:** Dependency and security updates reviewed every month, urgent fixes as soon as possible
+- [ ] **Backup Testing:** Restore from backup tested regularly
+- [ ] **Penetration Testing:** By an outside firm, as the service grows
 
 ## Data Deletion & Retention
 
@@ -186,7 +188,7 @@ Deletion is not an opt-out. If the EHR sends a new order for the same person lat
 A background job (every 6 hours) purges a patient once nothing has happened for them in 90 days. That means no pending notification, and no test order, notification change, callback or contact update in that time. A patient with a new order keeps their contact info until 90 days after that order is finished.
 
 ### Manual Deletion
-Clinics can delete a patient at any time from the dashboard, using their dashboard login:
+Admins can delete a patient's data at any time from the Callbacks screen ("Delete patient data"), or through the API:
 
 ```bash
 DELETE /api/v1/admin/patients/{patient_id}
@@ -203,24 +205,20 @@ Before launching, ensure:
 - [ ] **Training:** Staff trained on HIPAA (annual)
 - [ ] **Policies:** Written information security policy
 - [ ] **Incident Plan:** Breach response documented
-- [ ] **Access Controls:** Only authorized staff can access
-- [ ] **Monitoring:** Logs reviewed regularly (monthly+)
-- [ ] **Data Integrity:** Verify no unauthorized changes
-- [ ] **Backup:** Regular backups tested (monthly)
-- [ ] **Encryption:** Confirmed TLS in use (verify in browser)
-- [ ] **Retention:** Understand 90-day deletion policy
+- [ ] **Access Controls:** Only authorized staff have logins; deactivate people who leave
+- [ ] **Monitoring:** Audit log reviewed regularly (monthly+)
+- [ ] **Encryption:** Confirmed the dashboard address starts with https://
+- [ ] **Retention:** Understand the 90-day deletion policy
 
 ## Third-Party Vendors
 
-Clinic Notify uses these vendors (all HIPAA-compliant):
+Clinic Notify will use these vendors. Each handles patient data only on Clinic Notify's behalf, and each must sign a BAA first.
 
-| Vendor | Purpose | Compliance |
+| Vendor | Purpose | BAA status |
 |--------|---------|-----------|
-| AWS | Hosting, database, secrets | HIPAA-eligible, BAA signed |
-| Twilio | SMS | HIPAA-compliant, BAA signed |
-| SendGrid | Email | HIPAA-compliant, BAA signed |
-
-**Note:** Clinic Notify signs BAAs with these vendors. You don't need separate BAAs.
+| Hosting provider (AWS or similar, to be decided) | Servers, database, secrets | Not signed yet: required before launch |
+| Twilio | SMS | Not signed yet: required before launch |
+| SendGrid (or another email provider) | Email | Not signed yet: required before launch |
 
 ## Frequently Asked Questions
 
@@ -231,25 +229,29 @@ Yes. Name, phone and email are encrypted with AES-256-GCM before they reach the 
 Patient contact info is deleted after 90 days without activity, or any time you delete the patient. Audit logs are kept 6 years.
 
 **Q: What if there's a data breach?**
-We notify you within 48 hours and provide a forensic report within 60 days.
+We contain it, then notify you without unreasonable delay (and within HIPAA's 60-day limit), and support your notifications. See Data Breach Response.
 
 **Q: Can patients request their data?**
 Clinics handle patient data requests. Admins can download all of the clinic's Clinic Notify data at any time (Settings → Export your data): orders, messages, logged calls, staff and the audit log, as CSV files. The export leaves out patient names and contact details, which the clinic already holds in its EHR.
 
 **Q: Do you sell or share patient data?**
-No. We only use PHI to provide the notification service. No marketing, no analytics, no third-party access.
+No. We only use PHI to provide the notification service. No marketing, no analytics, no third-party access beyond the vendors listed above.
 
-**Q: What if I want to migrate away?**
-We provide full data export in 48 hours. All PHI deleted after migration confirmed.
+**Q: What if I want to stop using Clinic Notify?**
+- **Your data:** download everything from Settings → Export your data at any time.
+- **Deletion:** when the agreement ends, we delete your clinic's data on request and confirm in writing. Audit records are the exception: HIPAA requires us to keep them for 6 years.
 
-**Q: Is this SOC 2 Type II certified?**
-Annual audit scheduled. Current status: In Progress (target: Q2 2026).
+**Q: Are you SOC 2 certified?**
+No. SOC 2 is an independent security audit. It isn't required by HIPAA, and we haven't started one yet; we may pursue it as the service grows. The safeguards in this document are what's in place today.
+
+**Q: How fast do you respond to problems?**
+Clinic Notify is run by one person.
+- **Security issues and suspected breaches:** handled first.
+- **Everything else:** answered within one business day.
 
 ## Reporting a Security Issue
 
-If you discover a vulnerability:
-
-📧 **security@clinicnotify.com** (not public issues)
+If you discover a vulnerability, email **[CONTACT EMAIL TO BE ADDED]** rather than reporting it publicly.
 
 Include:
 - Description of vulnerability
@@ -257,8 +259,8 @@ Include:
 - Impact assessment
 - Your contact info
 
-We'll acknowledge within 24 hours and provide a fix timeline.
+We'll acknowledge it within one business day and tell you how we plan to fix it.
 
 ---
 
-**For questions, contact:** compliance@clinicnotify.com
+**For questions, contact:** [CONTACT EMAIL TO BE ADDED]
