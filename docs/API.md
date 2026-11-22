@@ -46,6 +46,7 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | GET | `/admin/audit-logs` | Admin login token |
 | DELETE | `/admin/patients/{id}` | Admin login token |
 | GET | `/admin/export` | Admin login token |
+| PATCH | `/admin/clinic` | Admin login token |
 | GET | `/users` | Admin login token |
 | POST | `/users` | Admin login token |
 | PATCH | `/users/{id}` | Admin login token |
@@ -69,7 +70,8 @@ Creates a clinic and its first admin (the person signing up). Limited to 5 reque
   "email": "admin@citymedical.com",
   "password": "at-least-12-characters",
   "timezone": "America/Toronto",
-  "ehrSystem": "epic"
+  "ehrSystem": "epic",
+  "phone": "(416) 555-0123"
 }
 ```
 
@@ -77,6 +79,7 @@ Creates a clinic and its first admin (the person signing up). Limited to 5 reque
 - `email` and `password`: that person's login. The password must be 12 to 72 characters.
 - `timezone`: an IANA name, default `America/New_York`. It sets quiet hours, callback windows and analytics hours.
 - `ehrSystem`: `epic`, `cerner` or `none` (default).
+- `phone` (optional): the clinic's number, in any common format. It's stored as `+14165550123`, and patients see it in their messages as the number to call and the one callbacks come from.
 - Emails are stored lowercase, and each email can have one account across all clinics.
 
 **Response (201):**
@@ -91,6 +94,8 @@ Creates a clinic and its first admin (the person signing up). Limited to 5 reque
     "apiKeyPrefix": "cn_live_Ab3x",
     "ehrSystem": "epic",
     "timezone": "America/Toronto",
+    "phone": "+14165550123",
+    "replyToEmail": null,
     "createdAt": "2026-10-05T12:00:00.000Z",
     "updatedAt": "2026-10-05T12:00:00.000Z"
   },
@@ -404,6 +409,17 @@ Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `ord
 - **What's left out:** patient names, phone numbers, emails and raw EHR patient ids (minimum necessary). Rows link to patients by EHR order number.
 - **The files:** times are in UTC. The CSVs open in Excel, and cells that could run as spreadsheet formulas are neutralised.
 - **Audited:** each export is recorded as an `export` action.
+
+### PATCH /admin/clinic
+Changes what patients see in their messages.
+
+**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com" }`. An empty string clears `phone` or `replyToEmail`.
+
+**Response (200):** `{ "clinic": { ... } }`
+
+- **`phone`:** shown in texts ("We'll call you ... from (416) 555-0123") and emails ("call us at ..."). Any common format is accepted. Numbers that aren't phone numbers get a `422`.
+- **`replyToEmail`:** where patients' replies to the notification email go. Without it, replies go to the sending address.
+- **Sender name:** emails always show the clinic's name as the sender.
 
 ## Staff (admins only)
 

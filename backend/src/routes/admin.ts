@@ -4,6 +4,8 @@ import { db } from '../services/database';
 import { auditRequest } from '../services/audit';
 import { wipePatient } from '../services/retention';
 import { buildClinicExport } from '../services/dataExport';
+import { optionalPhoneRule } from '../services/phone';
+import { ClinicRow, toClinic } from '../models/Clinic';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 
@@ -13,6 +15,7 @@ import { asyncHandler, NotFoundError, ValidationError } from '../middleware/erro
 //   GET    /audit-logs        this clinic's HIPAA audit trail (filters + pagination)
 //   DELETE /patients/:id      delete a patient's contact info and stop all messages to them
 //   GET    /export            everything the clinic has here, as CSV files in a ZIP (no patient contact info)
+//   PATCH  /clinic            the clinic's name, phone and reply-to email (shown in patient messages)
 //
 // Dashboard admins only (JWT + admin role): never something an EHR integration or regular staff do.
 
@@ -174,6 +177,43 @@ router.get(
       'Cache-Control': 'no-store', // clinic data: never kept by browsers or proxies
     });
     res.send(zip);
+  })
+);
+
+// ============================================
+// PATCH /clinic
+// ============================================
+
+const clinicSchema = Joi.object({
+  name: Joi.string().trim().min(1).max(255),
+  phone: optionalPhoneRule(Joi),
+  replyToEmail: Joi.string().trim().lowercase().email().max(255).allow('', null),
+}).min(1).prefs({ abortEarly: false });
+
+router.patch(
+  '/clinic',
+  authenticate(['jwt']),
+  requireAdmin,
+  asyncHandler(async (req: Request, res: Response) => {
+    const { error, value } = clinicSchema.validate(req.body);
+    if (error) throw ValidationError('Validation failed', error.details.map((d) => ({ field: d.path.join('.'), message: d.message })));
+
+    const changes: Partial<ClinicRow> = {};
+    if (value.name !== undefined) changes.name = value.name;
+    if (value.phone !== undefined) changes.phone = value.phone || null;
+    if (value.replyToEmail !== undefined) changes.reply_to_email = value.replyToEmail || null;
+
+    const updated = await db.transaction(async (trx) => {
+      const before = await trx<ClinicRow>('clinics').where({ id: req.auth!.clinicId }).forUpdate().first();
+      const [saved] = await trx<ClinicRow>('clinics').where({ id: req.auth!.clinicId }).update(changes).returning('*');
+      // clinic_ prefixes: redact() hides any field named plainly "name", "phone" or "email", assuming a patient's
+      await auditRequest(req, { action: 'update', resource: 'clinic', resourceId: saved.id,
+        oldValue: { clinic_name: before!.name, clinic_phone: before!.phone, reply_to_email: before!.reply_to_email },
+        newValue: { clinic_name: saved.name, clinic_phone: saved.phone, reply_to_email: saved.reply_to_email } }, trx);
+      return saved;
+    });
+
+    res.json({ clinic: toClinic(updated) });
   })
 );
 

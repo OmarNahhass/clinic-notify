@@ -30,6 +30,8 @@ process.env.NODE_ENV = 'development';
 process.env.DATABASE_URL = DEMO_DB;
 process.env.JWT_SECRET = process.env.DEMO_JWT_SECRET || 'demo-only-jwt-secret-not-for-real-use-0123456789';
 process.env.ENCRYPTION_KEY = process.env.DEMO_ENCRYPTION_KEY || Buffer.alloc(32, 0x44).toString('base64');
+// The demo never sends real texts or emails, even if backend/.env has provider keys: messages go to the log
+for (const key of ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL']) process.env[key] = '';
 
 const knex = require('knex');
 const bcrypt = require('bcryptjs');
@@ -128,6 +130,7 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
   const apiKey = generateApiKey();
   const [clinic] = await db('clinics').insert({
     name: 'Riverside Family Medicine', email: 'frontdesk@example.com', timezone: TIMEZONE, ehr_system: 'epic',
+    phone: '+16465550100', reply_to_email: 'frontdesk@example.com', // fictional 555-01xx number
     api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, created_at: addDays(new Date(), -60),
   }).returning('*');
 

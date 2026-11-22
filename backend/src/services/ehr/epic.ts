@@ -1,4 +1,5 @@
 import { EhrAdapter, EhrEvent, EhrParseError, EhrPatientContact } from './adapter';
+import { toE164 } from '../phone';
 
 // ============================================
 // EPIC ADAPTER (FHIR R4)
@@ -74,15 +75,8 @@ const parseDate = (value: unknown, what: string): Date => {
 // ============================================
 
 // Epic usually stores US numbers without a country code: "(202) 555-0142", "202-555-0142".
-// Returns E.164, or undefined if the number can't be normalized (the patient may still have email).
-export const toE164 = (raw: string): string | undefined => {
-  const trimmed = raw.trim();
-  const digits = trimmed.replace(/\D/g, '');
-  if (trimmed.startsWith('+')) return digits.length >= 8 && digits.length <= 15 && digits[0] !== '0' ? `+${digits}` : undefined;
-  if (digits.length === 10) return `+1${digits}`;
-  if (digits.length === 11 && digits.startsWith('1')) return `+${digits}`;
-  return undefined;
-};
+// toE164 returns undefined if a number can't be normalized (the patient may still have email).
+export { toE164 };
 
 const isCurrent = (contactPoint: any): boolean =>
   contactPoint.use !== 'old' && !(contactPoint.period?.end && new Date(contactPoint.period.end) < new Date());

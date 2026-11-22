@@ -21,6 +21,7 @@ import {
 } from '../middleware/errorHandler';
 import { ClinicRow, toClinic } from '../models/Clinic';
 import { toUser, UserRow } from '../models/User';
+import { optionalPhoneRule } from '../services/phone';
 
 // ============================================
 // AUTH ROUTES  (mounted at /api/v1/auth)
@@ -98,6 +99,7 @@ const registerSchema = Joi.object({
   email: Joi.string().trim().lowercase().email().max(255).required(),
   password: passwordRule.required(),
   ehrSystem: Joi.string().valid('epic', 'cerner', 'none').default('none'),
+  phone: optionalPhoneRule(Joi), // the clinic's number, shown to patients
   timezone: Joi.string()
     .default('America/New_York')
     .custom((value, helpers) => (isValidTimezone(value) ? value : helpers.error('any.invalid')))
@@ -150,7 +152,7 @@ router.post(
   registerLimiter,
   handleValidationError(registerSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const { name, adminName, email, password, ehrSystem, timezone } = (req as any).validatedBody;
+    const { name, adminName, email, password, ehrSystem, timezone, phone } = (req as any).validatedBody;
 
     const existing = await db('users').where({ email }).first('id');
     if (existing) throw ConflictError('An account with this email already exists');
@@ -163,7 +165,7 @@ router.post(
       // Clinic, admin and audit records are saved together, or none are
       created = await db.transaction(async (trx) => {
         const [clinic] = await trx<ClinicRow>('clinics')
-          .insert({ name, email, api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, ehr_system: ehrSystem, timezone })
+          .insert({ name, email, phone: phone || null, api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, ehr_system: ehrSystem, timezone })
           .returning('*');
         const [user] = await trx<UserRow>('users')
           .insert({ clinic_id: clinic.id, email, name: adminName, role: 'admin', password_hash: passwordHash, last_login_at: new Date() })

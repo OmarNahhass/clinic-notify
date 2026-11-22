@@ -13,6 +13,8 @@ export interface ClinicRow {
   api_key_prefix: string | null;
   ehr_system: EhrSystem;
   timezone: string;
+  phone: string | null; // E.164; shown to patients as the number to call and the one we call from
+  reply_to_email: string | null; // where patients' email replies go
   created_at: Date;
   updated_at: Date;
 }
@@ -25,6 +27,8 @@ export interface Clinic {
   apiKeyPrefix: string | null;
   ehrSystem: EhrSystem;
   timezone: string;
+  phone: string | null;
+  replyToEmail: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -36,6 +40,8 @@ export const toClinic = (row: ClinicRow): Clinic => ({
   apiKeyPrefix: row.api_key_prefix,
   ehrSystem: row.ehr_system,
   timezone: row.timezone,
+  phone: row.phone,
+  replyToEmail: row.reply_to_email,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

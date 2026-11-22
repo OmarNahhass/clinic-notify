@@ -108,7 +108,9 @@ const createSendGridSender = (): EmailSender => {
       try {
         const [response] = await sgMail.send({
           to,
-          from: env.SENDGRID_FROM_EMAIL,
+          // The verified sending address, shown under the clinic's name
+          from: content.fromName ? { email: env.SENDGRID_FROM_EMAIL, name: content.fromName } : env.SENDGRID_FROM_EMAIL,
+          ...(content.replyTo && { replyTo: content.replyTo }),
           subject: content.subject,
           text: content.text,
           html: content.html,

@@ -87,6 +87,8 @@ export const RegisterPage = () => {
           {...register('timezone', { required: true })} error={formState.errors.timezone?.message}>
           {timezones.map((tz) => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
         </SelectField>
+        <TextField label="Clinic phone (optional)" type="tel" autoComplete="tel" hint="Shown in patient messages as the number to call, and the one you call from"
+          {...register('phone')} error={formState.errors.phone?.message} />
         <SelectField label="EHR system" {...register('ehrSystem')} error={formState.errors.ehrSystem?.message}>
           <option value="none">None yet</option>
           <option value="epic">Epic</option>

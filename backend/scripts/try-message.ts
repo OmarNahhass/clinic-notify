@@ -66,9 +66,9 @@ const pickTimezone = () => {
   let clinic = await db('clinics').where({ email: 'try-it-clinic@example.com' }).first();
   if (!clinic) {
     [clinic] = await db('clinics').insert({ name: 'Try-it Clinic', email: 'try-it-clinic@example.com', timezone }).returning('*');
-  } else {
-    await db('clinics').where({ id: clinic.id }).update({ timezone });
   }
+  // A fictional number (555-01xx is reserved for fiction), so the message shows where the clinic's number goes
+  await db('clinics').where({ id: clinic.id }).update({ timezone, phone: clinic.phone ?? '+14165550100' });
   const login = await db('users').where({ email: 'try-it@example.com' }).first();
   if (login) await db('users').where({ id: login.id }).update({ password_hash: bcrypt.hashSync(password, 10), deactivated_at: null });
   else await db('users').insert({ clinic_id: clinic.id, email: 'try-it@example.com', name: 'Try-it Admin', role: 'admin', password_hash: bcrypt.hashSync(password, 10) });
@@ -95,7 +95,7 @@ const pickTimezone = () => {
 
   if (n.status === 'sent' || n.status === 'delivered') {
     console.log(`\nSent! Order ${orderId}.`);
-    if (email) console.log(`  Check ${email}, including the spam folder. Subject starts with "Your test results from Try-it Clinic".`);
+    if (email) console.log(`  Check ${email}, including the spam folder. The subject is "An update from Try-it Clinic about your test".`);
     if (phone) console.log(`  Check your phone (${phone}). Trial texts start with "Sent from your Twilio trial account".`);
     if (n.last_error) console.log(`  Note: ${n.last_error}`);
   } else if (n.status === 'pending' && n.attempts === 0) {

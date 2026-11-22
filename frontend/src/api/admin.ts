@@ -58,3 +58,7 @@ export const downloadExport = async () => {
   URL.revokeObjectURL(url);
   return name;
 };
+
+// Name, phone and reply-to email: what patients see in their messages
+export const updateClinic = async (changes: { name?: string; phone?: string; replyToEmail?: string }) =>
+  (await api.patch<{ clinic: import('./auth').Clinic }>('/admin/clinic', changes)).data.clinic;

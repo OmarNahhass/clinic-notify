@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API } from './support/env';
-import { emailLink, login, logSize, PASSWORD, seedClinic } from './support/fixtures';
+import { emailLink, login, logSize, PASSWORD, seedClinic, seedUser } from './support/fixtures';
 
 test('forgot password: emailed link, token kept out of the address bar and Referer, works once', async ({ page }) => {
   const account = await seedClinic();
@@ -92,4 +92,30 @@ test('replacing the API key: password required, shown once, old key stops at onc
   expect(newKey).not.toBe(account.apiKey);
   expect((await hook(account.apiKey)).status).toBe(401);
   expect((await hook(newKey)).status).toBe(400);
+});
+
+test('admins set the clinic phone patients see; staff only see it', async ({ page, browser }) => {
+  const account = await seedClinic();
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Settings' }).click();
+
+  const phone = page.getByLabel('Phone', { exact: true });
+  await phone.fill('call reception');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('must be a phone number, e.g. (416) 555-0123')).toBeVisible();
+
+  await phone.fill('416.555.0123');
+  await page.getByLabel('Reply-to email').fill('frontdesk@example.com');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved. New messages use these details.')).toBeVisible();
+  await expect(phone).toHaveValue('(416) 555-0123'); // stored once, shown the same way everywhere
+
+  const staffUser = await seedUser(account.clinicId);
+  const staffContext = await browser.newContext();
+  const staff = await staffContext.newPage();
+  await login(staff, staffUser.email);
+  await staff.getByRole('link', { name: 'Settings' }).click();
+  await expect(staff.locator('main')).toContainText('(416) 555-0123');
+  await expect(staff.getByRole('button', { name: 'Save' })).toHaveCount(0);
+  await staffContext.close();
 });

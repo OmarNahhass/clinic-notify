@@ -9,6 +9,8 @@ export interface Clinic {
   apiKeyPrefix: string | null;
   ehrSystem: 'epic' | 'cerner' | 'none';
   timezone: string;
+  phone: string | null; // E.164, shown to patients
+  replyToEmail: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -31,6 +33,7 @@ export interface RegisterInput {
   password: string;
   timezone: string;
   ehrSystem: Clinic['ehrSystem'];
+  phone?: string;
 }
 
 export const login = async (email: string, password: string) =>

@@ -51,6 +51,8 @@ interface DueRow {
   patient_deleted_at: Date | null;
   clinic_name: string;
   timezone: string;
+  clinic_phone: string | null;
+  reply_to_email: string | null;
 }
 
 // ============================================
@@ -90,7 +92,7 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
       .select(
         'n.id', 'n.clinic_id', 'n.channels', 'n.attempts', 'n.callback_window_start', 'n.callback_window_end',
         't.expected_ready_at', 'p.id as patient_id', 'p.phone_encrypted', 'p.email_encrypted',
-        'p.deleted_at as patient_deleted_at', 'c.name as clinic_name', 'c.timezone'
+        'p.deleted_at as patient_deleted_at', 'c.name as clinic_name', 'c.timezone', 'c.phone as clinic_phone', 'c.reply_to_email'
       );
 
     for (const row of rows) {
@@ -140,6 +142,8 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
           timeZone: row.timezone,
           resultsReadyAt: row.expected_ready_at,
           callbackWindow: { start: row.callback_window_start, end: row.callback_window_end },
+          clinicPhone: row.clinic_phone,
+          replyToEmail: row.reply_to_email,
         };
 
         for (const channel of row.channels) {

@@ -1,6 +1,6 @@
 import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { downloadExport } from '../api/admin';
+import { downloadExport, updateClinic } from '../api/admin';
 import { changePassword, replaceApiKey } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
@@ -60,6 +60,46 @@ const ChangePassword = () => {
         {...register('confirm', { validate: (v) => v === getValues('newPassword') || 'Passwords do not match' })}
         error={formState.errors.confirm?.message} />
       <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? 'Saving…' : 'Change password'}</Button>
+    </form>
+  );
+};
+
+// North American numbers as "(416) 555-0123", others as stored (matches the backend's patient messages)
+const formatPhone = (e164: string) => {
+  const nanp = /^\+1(\d{3})(\d{3})(\d{4})$/.exec(e164);
+  return nanp ? `(${nanp[1]}) ${nanp[2]}-${nanp[3]}` : e164;
+};
+
+// What patients see: the clinic's name, the number to call (and that calls come from), and where email replies go
+const ClinicDetails = () => {
+  const { clinic, updateClinic: setClinic } = useSession();
+  const { register, handleSubmit, formState, setError, reset } = useForm({
+    defaultValues: { name: clinic!.name, phone: clinic!.phone ? formatPhone(clinic!.phone) : '', replyToEmail: clinic!.replyToEmail ?? '' },
+  });
+  const [saved, setSaved] = useState(false);
+
+  const onSubmit = handleSubmit(async (values) => {
+    setSaved(false);
+    try {
+      const updated = await updateClinic(values);
+      setClinic(updated);
+      reset({ name: updated.name, phone: updated.phone ? formatPhone(updated.phone) : '', replyToEmail: updated.replyToEmail ?? '' });
+      setSaved(true);
+    } catch (err) {
+      toApiError(err).fields.forEach((f) => setError(f.field as 'name' | 'phone' | 'replyToEmail', { message: f.message.replace(/^\w+ /, '') }));
+    }
+  });
+
+  return (
+    <form onSubmit={onSubmit} className="mt-4 max-w-md space-y-4 border-t border-slate-100 pt-4" noValidate>
+      <p className="text-sm text-slate-600">Patients see these in their text and email.</p>
+      {saved && <Alert tone="info">Saved. New messages use these details.</Alert>}
+      <TextField label="Clinic name" {...register('name', { required: 'Enter the clinic name' })} error={formState.errors.name?.message} />
+      <TextField label="Phone" type="tel" hint="The number patients can call, and the one your callbacks come from"
+        {...register('phone')} error={formState.errors.phone?.message} />
+      <TextField label="Reply-to email" type="email" hint="Where patients' email replies go. Leave empty if replies aren't monitored."
+        {...register('replyToEmail')} error={formState.errors.replyToEmail?.message} />
+      <Button type="submit" disabled={formState.isSubmitting || !formState.isDirty}>{formState.isSubmitting ? 'Saving…' : 'Save'}</Button>
     </form>
   );
 };
@@ -168,11 +208,13 @@ export const SettingsPage = () => {
       </Section>
       <Section title="Clinic">
         <dl className="divide-y divide-slate-100">
-          <Fact label="Name" value={clinic!.name} />
+          {!isAdmin && <Fact label="Name" value={clinic!.name} />}
+          {!isAdmin && <Fact label="Phone" value={clinic!.phone ? formatPhone(clinic!.phone) : 'Not set'} />}
           <Fact label="Contact email" value={clinic!.email} />
           <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
           <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />
         </dl>
+        {isAdmin && <ClinicDetails />}
       </Section>
       {isAdmin && (
         <Section title="EHR API key">

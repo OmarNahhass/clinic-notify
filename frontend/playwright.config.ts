@@ -39,6 +39,11 @@ export default defineConfig({
         CORS_ORIGIN: WEB,
         LOG_LEVEL: 'info',
         TWILIO_AUTH_TOKEN: E2E.twilioToken, // lets tests sign Twilio webhooks; with no account SID, texts still go to the log
+        // Never send real messages from tests, whatever is in backend/.env (empty values win over .env)
+        TWILIO_ACCOUNT_SID: '',
+        TWILIO_PHONE_NUMBER: '',
+        SENDGRID_API_KEY: '',
+        SENDGRID_FROM_EMAIL: '',
         SCHEDULER_INTERVAL_SECONDS: '2',
       },
     },
