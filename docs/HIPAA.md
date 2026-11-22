@@ -108,7 +108,7 @@ Every code change runs over 200 automated backend tests and a set of browser tes
 
 A BAA is the contract HIPAA requires before a clinic shares patient data with an outside service like Clinic Notify.
 
-- **Before any patient data:** Clinic Notify will sign a BAA with each clinic before it handles any of that clinic's patient data. The agreement is being prepared with a healthcare lawyer. Contact us (below) to review it.
+- **Before any patient data:** Clinic Notify will sign a BAA with each clinic before it handles any of that clinic's patient data. The agreement is being prepared with a healthcare lawyer. Email hello@clinicnotify.ca to review it.
 - **Vendors:** Clinic Notify will also sign a BAA with each vendor that handles patient data on its behalf (see Third-Party Vendors). Clinics don't need their own agreements with those vendors.
 
 ### What We Commit To
@@ -251,7 +251,7 @@ Clinic Notify is run by one person.
 
 ## Reporting a Security Issue
 
-If you discover a vulnerability, email **[CONTACT EMAIL TO BE ADDED]** rather than reporting it publicly.
+If you discover a vulnerability, email **security@clinicnotify.ca** rather than reporting it publicly.
 
 Include:
 - Description of vulnerability
@@ -263,4 +263,4 @@ We'll acknowledge it within one business day and tell you how we plan to fix it.
 
 ---
 
-**For questions, contact:** [CONTACT EMAIL TO BE ADDED]
+**For questions, contact:** hello@clinicnotify.ca
