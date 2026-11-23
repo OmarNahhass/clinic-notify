@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { toApiError } from '../api/client';
 import {
   CALL_OUTCOME_LABELS, CALL_OUTCOMES, CallOutcome, listCalls, listNotifications, logCall,
   Notification, NOTIFICATION_STATUSES, NotificationStatus,
 } from '../api/notifications';
+import { cancelOrder } from '../api/orders';
 import { useSession } from '../auth/session';
+import { AddOrderDialog } from '../components/AddOrderDialog';
 import { DeletePatientDialog } from '../components/DeletePatientDialog';
 import { Alert, Button, SelectField } from '../components/ui';
 import { addDays, dayRange, formatDateTime, formatDayLabel, formatTime, todayIn } from '../utils/clinicTime';
@@ -47,7 +49,9 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
   const [outcome, setOutcome] = useState<CallOutcome | ''>('');
   const [showHistory, setShowHistory] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
   const { isAdmin } = useSession();
+  const manual = item.test.source === 'manual';
   const hasContactInfo = !!item.patient.phoneMasked || !!item.patient.emailMasked; // none = already deleted
 
   const save = useMutation({
@@ -56,6 +60,14 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
       setOutcome('');
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
       queryClient.invalidateQueries({ queryKey: ['calls', item.test.id] });
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: () => cancelOrder(item.test.id),
+    onSuccess: () => {
+      setConfirmingCancel(false);
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
 
@@ -70,6 +82,7 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
           <p className="text-sm text-slate-800">{item.test.testType}</p>
           <p className="text-sm text-slate-600">
             Order <span className="font-mono text-slate-800">{item.test.ehrOrderId}</span>
+            {manual && <span className="ml-1 rounded-full bg-slate-100 px-2 py-0.5 align-middle text-xs font-medium text-slate-700">Added by hand</span>}
             {item.patient.phoneMasked && <> · {item.patient.phoneMasked}</>}
             {item.patient.smsOptedOut && (
               <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 align-middle text-xs font-medium text-amber-900">Opted out of texts</span>
@@ -90,7 +103,7 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
               </button>
             </p>
           ) : item.test.status === 'cancelled' ? (
-            <p className="text-xs text-slate-600">Order cancelled in the EHR: no callback needed</p>
+            <p className="text-xs text-slate-600">Order cancelled{manual ? '' : ' in the EHR'}: no callback needed</p>
           ) : (
             <p className="text-xs font-medium text-amber-800">Not called yet</p>
           )}
@@ -120,13 +133,29 @@ const CallbackRow = ({ item, timeZone }: { item: Notification; timeZone: string 
         </form>
       </div>
       {save.isError && <div className="mt-3"><Alert>The call wasn't saved. {toApiError(save.error).message}</Alert></div>}
-      {!hasContactInfo ? (
-        <p className="mt-2 text-xs text-slate-500">Patient data deleted</p>
-      ) : isAdmin && (
-        <button type="button" className="mt-2 text-xs text-slate-500 hover:text-red-700 hover:underline" onClick={() => setConfirmingDelete(true)}>
-          Delete patient data
-        </button>
-      )}
+      {cancel.isError && <div className="mt-3"><Alert>The order wasn't cancelled. {toApiError(cancel.error).message}</Alert></div>}
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+        {manual && item.test.status === 'ordered' && (confirmingCancel ? (
+          <span className="text-slate-700">
+            Cancel order {item.test.ehrOrderId}? Unsent messages are stopped.{' '}
+            <button type="button" className="font-medium text-red-700 hover:underline" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+              {cancel.isPending ? 'Cancelling…' : 'Yes, cancel it'}
+            </button>{' '}
+            <button type="button" className="font-medium text-slate-600 hover:underline" onClick={() => setConfirmingCancel(false)}>Keep it</button>
+          </span>
+        ) : (
+          <button type="button" className="text-slate-500 hover:text-red-700 hover:underline" onClick={() => setConfirmingCancel(true)}>
+            Cancel order
+          </button>
+        ))}
+        {!hasContactInfo ? (
+          <span className="text-slate-500">Patient data deleted</span>
+        ) : isAdmin && (
+          <button type="button" className="text-slate-500 hover:text-red-700 hover:underline" onClick={() => setConfirmingDelete(true)}>
+            Delete patient data
+          </button>
+        )}
+      </div>
       {confirmingDelete && <DeletePatientDialog item={item} onClose={() => setConfirmingDelete(false)} />}
     </li>
   );
@@ -139,6 +168,7 @@ export const CallbacksPage = () => {
   const [day, setDay] = useState(today);
   const [status, setStatus] = useState<NotificationStatus | ''>('');
   const [page, setPage] = useState(1);
+  const [addingOrder, setAddingOrder] = useState(false);
 
   const filters = { ...dayRange(day, timeZone), status: status || undefined, page };
   const list = useQuery({
@@ -155,9 +185,12 @@ export const CallbacksPage = () => {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-semibold">Callbacks</h1>
-          <p className="text-sm text-slate-600">{formatDayLabel(day)}{day === today && ' (today)'} · times in {timeZone.replace(/_/g, ' ')}</p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <div>
+            <h1 className="text-xl font-semibold">Callbacks</h1>
+            <p className="text-sm text-slate-600">{formatDayLabel(day)}{day === today && ' (today)'} · times in {timeZone.replace(/_/g, ' ')}</p>
+          </div>
+          <Button onClick={() => setAddingOrder(true)}><Plus size={16} /> Add order</Button>
         </div>
         <div className="flex flex-wrap items-end gap-2">
           <Button variant="secondary" aria-label="Previous day" onClick={() => changeDay(addDays(day, -1))}><ChevronLeft size={16} /></Button>
@@ -182,6 +215,14 @@ export const CallbacksPage = () => {
         </div>
       </div>
 
+      {addingOrder && (
+        <AddOrderDialog timeZone={timeZone} onClose={() => setAddingOrder(false)}
+          onShowDay={(iso) => {
+            setStatus('');
+            changeDay(todayIn(timeZone, new Date(iso)));
+          }} />
+      )}
+
       {list.isError && <Alert>Couldn't load callbacks. {toApiError(list.error).message}</Alert>}
       {list.isPending && <p className="text-sm text-slate-500">Loading…</p>}
 
@@ -197,7 +238,7 @@ export const CallbacksPage = () => {
             {list.data.items.map((item) => <CallbackRow key={item.id} item={item} timeZone={timeZone} />)}
           </ul>
           <p className="text-xs text-slate-500">
-            Patients are masked here. Look them up in your EHR by order number.
+            Patients are masked here. Look them up by order number: in your EHR, or on the chart for orders added by hand.
           </p>
           {list.data.totalPages > 1 && (
             <div className="flex items-center justify-between">

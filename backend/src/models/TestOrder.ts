@@ -7,6 +7,7 @@ import { env } from '../config/env';
 // never WHAT the result is.
 
 export type TestStatus = 'ordered' | 'resulted' | 'cancelled';
+export type OrderSource = 'ehr' | 'manual'; // sent by the EHR, or typed into the dashboard by staff
 
 // Exactly what is stored in the `tests_ordered` table
 export interface TestOrderRow {
@@ -19,6 +20,7 @@ export interface TestOrderRow {
   turnaround_hours: number;
   expected_ready_at: Date;
   status: TestStatus;
+  source: OrderSource;
   resulted_at: Date | null;
   created_at: Date;
   updated_at: Date;
@@ -34,6 +36,7 @@ export interface TestOrder {
   turnaroundHours: number;
   expectedReadyAt: Date;
   status: TestStatus;
+  source: OrderSource;
   resultedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
@@ -47,6 +50,7 @@ export interface NewTestOrder {
   testType: string;
   orderedAt: Date;
   turnaroundHours?: number; // falls back to DEFAULT_TURNAROUND_HOURS
+  source?: OrderSource; // defaults to 'ehr'
 }
 
 // ============================================
@@ -70,6 +74,7 @@ export const toTestOrderInsert = (input: NewTestOrder) => {
     ordered_at: input.orderedAt,
     turnaround_hours: turnaroundHours,
     expected_ready_at: calculateExpectedReadyAt(input.orderedAt, turnaroundHours),
+    source: input.source ?? 'ehr',
   };
 };
 
@@ -83,6 +88,7 @@ export const toTestOrder = (row: TestOrderRow): TestOrder => ({
   turnaroundHours: row.turnaround_hours,
   expectedReadyAt: row.expected_ready_at,
   status: row.status,
+  source: row.source,
   resultedAt: row.resulted_at,
   createdAt: row.created_at,
   updatedAt: row.updated_at,

@@ -141,6 +141,8 @@ const handleOrderPlaced = async (
         testType: event.testType,
         orderedAt: event.orderedAt,
         turnaroundHours: event.expectedTurnaroundHours,
+        // A signed-in person (rather than an EHR or a job) means staff typed it into the dashboard
+        source: actor.actorType === 'user' ? 'manual' : 'ehr',
       })
     )
     .returning('*');

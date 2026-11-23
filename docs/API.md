@@ -38,6 +38,8 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | PUT | `/auth/password` | Login token + current password |
 | POST | `/auth/api-key` | Admin login token + password |
 | POST | `/integrations/{system}/webhook` | API key |
+| POST | `/orders` | Login token |
+| POST | `/orders/{testId}/cancel` | Login token |
 | GET | `/notifications` | Login token or API key |
 | GET | `/notifications/{id}` | Login token or API key |
 | POST | `/tests/{testId}/calls` | Login token |
@@ -191,9 +193,57 @@ Message formats, every outcome, and what data we refuse to read are in [EHR_INTE
 
 ---
 
+## Manual orders
+
+For clinics without an EHR connection. Staff type in the order, and it goes through the same steps as an EHR order: patient record (encrypted), callback window, and message. Any signed-in staff member can use these; API keys can't (EHRs use the webhook above).
+
+### POST /orders
+
+**Request:**
+```json
+{
+  "testType": "Lipid panel",
+  "turnaroundDays": 3,
+  "patientName": "Jane Doe",
+  "chartNumber": "C-1001",
+  "phone": "(416) 555-0142",
+  "email": "jane@example.com",
+  "patientConsented": true
+}
+```
+
+- `testType` (required, up to 100 characters): shown to staff only, never to the patient.
+- `turnaroundDays` (required, 1 to 60): when the result should be back, counted from now.
+- `phone`, `email`: at least one is required. The phone can be in any common format; it's stored as E.164.
+- `chartNumber` (optional): the patient's chart number in the clinic's EMR. Orders with the same chart number belong to the same patient, and their contact details are refreshed. It's stored only as a hash. Without one, each order creates a new patient.
+- `patientName` (optional): stored encrypted, never shown in the dashboard or the messages.
+- `patientConsented` (required, must be `true`): staff confirm the patient agreed to be contacted.
+
+**Response (201):**
+```json
+{
+  "outcome": "created",
+  "order": { "id": "6f1c...", "orderNumber": "M-4FXK8N", "testType": "Lipid panel", "expectedReadyAt": "2026-10-10T15:00:00.000Z" },
+  "notification": { "id": "a83b...", "status": "pending", "callbackWindow": { "start": "...", "end": "..." } }
+}
+```
+
+- `orderNumber` is generated: `M-` and six characters without look-alikes (no 0/O, 1/I/L). It's what the callback list shows, so staff write it on the patient's chart.
+- `outcome` is `skipped_patient_deleted` (with no `notification`) when the chart number belongs to a patient an admin deleted. Add the order again without the chart number to notify them.
+- `422` with field `details` for invalid input.
+
+### POST /orders/{testId}/cancel
+
+Cancels an order added by hand, and any message not sent yet. Returns `{ "order": { "id", "orderNumber", "status": "cancelled" } }`.
+
+- `400` if the order came from the EHR (cancel it there) or isn't open anymore.
+- `404` if it doesn't exist or belongs to another clinic.
+
+---
+
 ## Notifications
 
-A notification is the SMS and/or email telling a patient when to expect a callback. Notifications are created by the EHR integration, not through this API.
+A notification is the SMS and/or email telling a patient when to expect a callback. Notifications are created by the EHR integration, or when staff add an order by hand (see [Manual orders](#manual-orders)).
 
 **Statuses:**
 
@@ -235,7 +285,8 @@ Lists the clinic's notifications, ordered by callback window start.
         "testType": "CBC",
         "orderedAt": "2026-10-06T15:00:00.000Z",
         "expectedReadyAt": "2026-10-08T12:00:00.000Z",
-        "status": "ordered"
+        "status": "ordered",
+        "source": "ehr"
       },
       "patient": {
         "id": "91d2...",
@@ -254,6 +305,7 @@ Lists the clinic's notifications, ordered by callback window start.
 ```
 
 - **Masked contact info:** phone and email are always masked, and the patient's name is never returned. Staff look the patient up in the EHR by `ehrOrderId`.
+- **Source:** `test.source` is `ehr` for orders from the EHR, or `manual` for orders staff added by hand.
 - **Test type:** `testType` is shown to clinic staff only. It never appears in patient messages.
 - **Last call:** `lastCall` is the most recent staff callback logged for this test, or `null` if there is none.
 - **Opted out:** `smsOptedOut` is `true` when the patient's number replied STOP. We no longer text it; staff should call.

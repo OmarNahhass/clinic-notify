@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, noSidewaysScroll, openCallbackDay, seedClinic, sendOrders, twilioReply, waitForScheduler } from './support/fixtures';
+import { login, noSidewaysScroll, openCallbackDay, seedClinic, seedUser, sendOrders, twilioReply, waitForScheduler } from './support/fixtures';
 
 const row = (page: import('@playwright/test').Page, orderId: string) => page.locator('main ul > li', { hasText: orderId });
 
@@ -99,4 +99,65 @@ test('a patient who replied STOP is not texted, and staff are told to call', asy
   await expect(row(page, 'ORD-STOP')).toContainText('replied STOP to texts. Call them directly.');
   await expect(row(page, 'ORD-OK')).toContainText('Sent');
   await expect(row(page, 'ORD-OK')).not.toContainText('Opted out');
+});
+
+test('staff add an order by hand, find it on the callback list, and can cancel it', async ({ page }) => {
+  const account = await seedClinic();
+  const staff = await seedUser(account.clinicId);
+  await login(page, staff.email);
+
+  await page.getByRole('button', { name: 'Add order' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add an order' });
+  // Nothing filled in: every required thing is pointed out, and nothing is saved
+  await dialog.getByRole('button', { name: 'Add order' }).click();
+  await expect(dialog).toContainText('Enter the test');
+  await expect(dialog).toContainText('Confirm the patient agreed to get messages');
+
+  await dialog.getByLabel('Test', { exact: true }).fill('Lipid panel');
+  await dialog.getByLabel('Results expected in').selectOption('2');
+  await dialog.getByLabel('Name (optional)').fill('Jane Doe');
+  await dialog.getByLabel('Chart number (optional)').fill('C-1001');
+  await dialog.getByLabel('Email', { exact: true }).fill('jane@example.com');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Add order' }).click();
+
+  const done = page.getByRole('dialog', { name: 'Order added' });
+  await expect(done).toContainText('Order number M-');
+  await expect(done).toContainText('The patient gets a message shortly');
+  const orderNumber = (await done.locator('.font-mono').textContent())!.trim();
+
+  await done.getByRole('button', { name: 'Show on callback list' }).click();
+  await expect(done).toBeHidden();
+  const r = row(page, orderNumber);
+  await expect(r).toContainText('Lipid panel');
+  await expect(r).toContainText('Added by hand');
+  await expect(r).toContainText('j***@example.com');
+  expect(await page.content()).not.toMatch(/Jane|C-1001/);
+
+  await r.getByRole('button', { name: 'Cancel order' }).click();
+  await r.getByRole('button', { name: 'Keep it' }).click();
+  await r.getByRole('button', { name: 'Cancel order' }).click();
+  await r.getByRole('button', { name: 'Yes, cancel it' }).click();
+  await expect(r).toContainText('Order cancelled: no callback needed');
+  await expect(r.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
+
+  await noSidewaysScroll(page);
+});
+
+test('the add-order form explains what the patient needs', async ({ page }) => {
+  const account = await seedClinic();
+  await login(page, account.admin.email);
+  await page.getByRole('button', { name: 'Add order' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add an order' });
+  await dialog.getByLabel('Test', { exact: true }).fill('CBC');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Add order' }).click();
+  await expect(dialog.getByText('Enter a phone number or an email so we can reach the patient')).toBeVisible();
+
+  await dialog.getByLabel('Mobile phone').fill('call reception');
+  await dialog.getByRole('button', { name: 'Add order' }).click();
+  await expect(dialog.getByText('phone must be a phone number, e.g. (416) 555-0123')).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
 });

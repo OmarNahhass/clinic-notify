@@ -30,7 +30,7 @@ const listQuerySchema = Joi.object({
 const NOTIFICATION_COLUMNS = [
   'n.id', 'n.status', 'n.channels', 'n.attempts', 'n.last_error', 'n.scheduled_for', 'n.sent_at', 'n.delivered_at',
   'n.callback_window_start', 'n.callback_window_end', 'n.created_at',
-  't.id as test_id', 't.ehr_order_id', 't.test_type', 't.ordered_at', 't.expected_ready_at', 't.status as test_status',
+  't.id as test_id', 't.ehr_order_id', 't.test_type', 't.ordered_at', 't.expected_ready_at', 't.status as test_status', 't.source as test_source',
   'p.id as patient_id', 'p.phone_encrypted', 'p.email_encrypted', 'p.preferred_channel',
   // Latest staff callback, so the dashboard can show who has been called without a request per row
   db.raw(`(SELECT json_build_object('outcome', c.outcome, 'callTime', c.call_time) FROM call_logs c
@@ -62,6 +62,7 @@ const toResponse = (row: any, phone: string | null, smsOptedOut: boolean) => ({
     orderedAt: row.ordered_at,
     expectedReadyAt: row.expected_ready_at,
     status: row.test_status,
+    source: row.test_source, // 'ehr', or 'manual' when staff typed it into the dashboard
   },
   patient: {
     id: row.patient_id,

@@ -35,6 +35,7 @@ export interface Notification {
     orderedAt: string;
     expectedReadyAt: string;
     status: 'ordered' | 'resulted' | 'cancelled';
+    source: 'ehr' | 'manual'; // manual = typed into the dashboard
   };
   patient: {
     id: string;

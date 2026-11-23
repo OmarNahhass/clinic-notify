@@ -15,6 +15,7 @@ import webhookRoutes from './routes/webhooks';
 import analyticsRoutes from './routes/analytics';
 import adminRoutes from './routes/admin';
 import userRoutes from './routes/users';
+import orderRoutes from './routes/orders';
 
 const app: Express = express();
 
@@ -73,6 +74,7 @@ app.use('/api/v1/webhooks', webhookRoutes);
 app.use('/api/v1/analytics', analyticsRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/orders', orderRoutes);
 
 // API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
@@ -82,6 +84,7 @@ app.get('/api/v1', (req: Request, res: Response) => {
       auth: '/api/v1/auth',
       integrations: '/api/v1/integrations',
       notifications: '/api/v1/notifications',
+      orders: '/api/v1/orders',
       analytics: '/api/v1/analytics',
       admin: '/api/v1/admin',
     },
