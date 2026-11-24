@@ -17,9 +17,9 @@ Running more than one API container is safe: the scheduler and the purge lock ro
 
 These are legal and account steps the code can't do for you:
 
-- [ ] **BAAs signed** with every vendor that touches patient data: the hosting provider (AWS), Twilio and SendGrid. Without them, sending real patient messages violates HIPAA.
-- [ ] **Twilio A2P 10DLC registration** for the sending number. US carriers block unregistered business texting.
-- [ ] **A BAA with each clinic.**
+- [ ] **Agreements signed** with every vendor that touches patient data: the hosting provider, the SMS provider and the email provider. See [PRIVACY.md](PRIVACY.md#vendors).
+- [ ] **A Canadian sending number** (or, for US numbers, Twilio A2P 10DLC registration: US carriers block unregistered business texting).
+- [ ] **A written agreement with each clinic**, reviewed by a Canadian health privacy lawyer.
 - [ ] **A security review** of the deployed system.
 
 ## Configuration
@@ -54,7 +54,7 @@ The dashboard is configured at build time and start time:
 - **Health checks:** `GET /health` on the API returns 503 when the database is unreachable. Both images also define a Docker `HEALTHCHECK`.
 - **Logs:**
   - **Stdout:** the API writes to stdout, so ship it to your log service.
-  - **Log files are lost on restart:** in production it also writes files under `/app/logs`, including the HIPAA audit log `audit.log`. A container's disk is lost when it's replaced, so either mount durable storage there or rely on the database copy of the audit trail (the `audit_trail` table) plus shipped stdout.
+  - **Log files are lost on restart:** in production it also writes files under `/app/logs`, including the audit log `audit.log`. A container's disk is lost when it's replaced, so either mount durable storage there or rely on the database copy of the audit trail (the `audit_trail` table) plus shipped stdout.
 - **Backups:**
   - **Database:** automated, encrypted backups with point-in-time recovery, tested by restoring.
   - **Audit records:** must be kept 6 years, including in backups.

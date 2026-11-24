@@ -24,7 +24,7 @@ The patient is told when to expect a call. The clinic calls with the results. **
 
 Not built yet: pulling data from Epic's FHIR API with OAuth (`EPIC_CLIENT_ID` / `EPIC_CLIENT_SECRET` / `EPIC_FHIR_URL` are reserved for that). Which route a clinic needs depends on how its Epic integration is set up; we'll settle that during sandbox testing and the first clinic onboarding.
 
-## Minimum necessary (HIPAA)
+## Minimum necessary
 
 Adapters may only produce: patient contact info (EHR patient id, name, phone, email), test type and code, and timing (ordered, resulted, cancelled). The event types have no field for anything else, so there is nowhere to put it.
 

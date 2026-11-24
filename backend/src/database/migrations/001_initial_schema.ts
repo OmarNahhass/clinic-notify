@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 // ============================================
 // INITIAL SCHEMA
 // ============================================
-// PHI rules (see docs/HIPAA.md):
+// PHI rules (see docs/PRIVACY.md):
 // - Patient name / phone / email are stored ONLY as ciphertext (*_encrypted columns, AES-256 via services/crypto)
 // - EHR patient IDs are stored as an HMAC (*_hash) so we can look patients up without storing the raw ID
 // - No test results, diagnoses, or free-text notes are stored anywhere

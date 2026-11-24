@@ -15,11 +15,11 @@
 - **Dashboard:**
   - **Callbacks:** each day's callbacks, with call logging
   - **Analytics:** delivery and callback rates
-  - **Audit log:** the clinic's HIPAA trail
+  - **Audit log:** who read or changed what, and when
   - **Settings:** change the password, replace the API key
   - **Patient deletion**
 - **EHR integration:** a webhook per EHR system, authenticated with the clinic's API key. See [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md).
-- **HIPAA safeguards:**
+- **Privacy safeguards** (Canadian law: see [docs/PRIVACY.md](docs/PRIVACY.md)):
   - **Encryption:** contact info is encrypted in the application (AES-256-GCM).
   - **Audit trail:** every read and change of patient data is recorded, and records can't be changed or deleted.
   - **Retention:** contact info is purged after 90 days without activity.
@@ -49,7 +49,7 @@ backend/
     services/
       ehr/               Adapter interface, Epic FHIR adapter, mock adapter, ingest pipeline
       notification/      Scheduler, message text, Twilio/SendGrid senders, callback windows
-      audit.ts           HIPAA audit trail
+      audit.ts           audit trail (append-only)
       crypto.ts          Encryption and keyed hashing
       retention.ts       90-day purge
       smsOptOut.ts       STOP / START handling
@@ -62,7 +62,7 @@ frontend/
     api/                 API client and typed calls
     auth/                Session, idle logout
   Dockerfile, nginx.conf.template
-docs/                    API.md, EHR_INTEGRATION.md, HIPAA.md, DEPLOYMENT.md
+docs/                    API.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md
 docker-compose.yml               Postgres for local development
 docker-compose.prod-local.yml    Production images, run locally before a release
 ```
@@ -152,7 +152,7 @@ For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médical
 
 - [docs/API.md](docs/API.md): every endpoint, request and response
 - [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md): EHR message formats, and what data we refuse to read
-- [docs/HIPAA.md](docs/HIPAA.md): what we store, encryption, audit trail, retention and deletion
+- [docs/PRIVACY.md](docs/PRIVACY.md): Canadian privacy law (PHIPA, Quebec Law 25, PIPEDA), what we store, encryption, audit trail, retention and deletion
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): building, configuring and releasing to production
 
 ## License

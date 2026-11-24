@@ -114,7 +114,7 @@ if (env.NODE_ENV !== 'test') {
 
   // Sends due patient notifications (every minute by default)
   const stopScheduler = startScheduler(env.SCHEDULER_INTERVAL_SECONDS * 1000);
-  // Wipes patient contact info after 90 days without activity (docs/HIPAA.md)
+  // Wipes patient contact info after 90 days without activity (docs/PRIVACY.md)
   const stopRetentionJob = startRetentionJob();
 
   // Graceful shutdown: stop scheduling new sends, stop accepting connections, let in-flight requests finish

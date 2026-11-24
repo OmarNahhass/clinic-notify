@@ -6,7 +6,7 @@ import { logError, logInfo } from '../config/logger';
 // ============================================
 // DATA RETENTION (90-day purge)
 // ============================================
-// docs/HIPAA.md promises patient contact info is deleted 90 days after notification is complete.
+// docs/PRIVACY.md promises patient contact info is deleted 90 days after notification is complete.
 // A patient is purged once nothing has happened for them in 90 days: no pending notification, and no
 // test, notification, call log or contact update newer than the cutoff. A patient with a new order
 // keeps their contact info until 90 days after that order is done.

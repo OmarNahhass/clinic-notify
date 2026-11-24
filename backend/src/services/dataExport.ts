@@ -28,9 +28,9 @@ notifications.csv  The text/email sent for each order: status, channels, when it
                    the callback window it promised, and why it failed if it did.
 calls.csv          Callback outcomes your staff logged, by order number.
 staff.csv          Everyone with a login, their role and status.
-audit_log.csv      Your HIPAA audit trail: who read or changed what, and when.
+audit_log.csv      Your audit trail: who read or changed what, and when.
 
-Not included, by design (HIPAA minimum necessary):
+Not included, by design (only the minimum needed):
 - Patient names, phone numbers and emails, and raw EHR patient ids. Look patients up in your EHR by order number.
 - Test results: Clinic Notify never receives them.
 

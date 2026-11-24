@@ -394,7 +394,7 @@ Notifications are counted by when they were scheduled to send; callbacks by call
 ## Admin
 
 ### GET /admin/audit-logs
-The clinic's HIPAA audit trail: who read or changed what, and when. Viewing it is itself recorded.
+The clinic's audit trail: who read or changed what, and when. Viewing it is itself recorded.
 
 `userId` (query parameter): only what one staff member did.
 
