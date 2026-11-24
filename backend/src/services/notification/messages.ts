@@ -13,7 +13,7 @@ import { formatPhone } from '../phone';
 // or French letters like ê, ç, î) makes carriers split messages at 70 characters instead of 160.
 // toGsm() swaps those for their plain versions (ê -> e); é, è, à and ù are in GSM-7 and stay.
 // English fits one 160-character segment with clinic names up to 27 characters with a North American
-// phone, 47 without. French is longer: 21 and 41.
+// phone, 47 without. French is a little longer: 24 and 43.
 
 export type { Language };
 
@@ -35,9 +35,10 @@ export interface EmailContent {
   replyTo?: string;
 }
 
+// French abbreviations end in a period ("mer. 30 sept."); drop it so a sentence ending here doesn't get two
 const formatDay = (date: Date, timeZone: string, language: Language) =>
   new Intl.DateTimeFormat(language === 'fr' ? 'fr-CA' : 'en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' })
-    .format(date);
+    .format(date).replace(/\.$/, '');
 
 // Every character GSM-7 can send in one segment
 const GSM7 = new Set(
@@ -47,10 +48,10 @@ const GSM7 = new Set(
 // Replace characters that aren't in GSM-7 with the nearest one that is
 const toGsm = (text: string) =>
   Array.from(
-    text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[  ]/g, ' ')
+    text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[\u00a0\u202f]/g, ' ')
   ).map((ch) => {
     if (GSM7.has(ch)) return ch;
-    const plain = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); // ê -> e, Î -> I, ç -> c
+    const plain = ch.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); // ê -> e, Î -> I, ç -> c
     return Array.from(plain).every((c) => GSM7.has(c)) ? plain : ch;
   }).join('');
 
@@ -70,8 +71,8 @@ export const buildSmsText = (input: MessageInput): string => {
   // "from <number>" doubles as caller ID and the number to call back, in the fewest characters
   if (language === 'fr') {
     return toGsm(
-      `${input.clinicName} : Vos résultats d'examen sont attendus d'ici le ${readyDay}. ` +
-        `Nous vous appellerons le ${window}${phone ? `, du ${phone}` : ''}. Répondez ARRET pour vous désabonner`
+      `${input.clinicName} : résultats attendus d'ici le ${readyDay}. ` +
+        `Appel prévu le ${window}${phone ? `, du ${phone}` : ''}. ARRET pour vous désabonner`
     );
   }
   return toGsm(
@@ -105,7 +106,7 @@ const WORDING: Record<Language, (clinic: string) => EmailWording> = {
   fr: (clinic) => ({
     subject: `Des nouvelles de ${clinic} au sujet de votre examen`,
     greeting: 'Bonjour,',
-    ready: (c, day) => `Les résultats de votre examen à ${c} devraient être prêts d'ici le ${day}.`,
+    ready: (_c, day) => `Les résultats de votre examen devraient être prêts d'ici le ${day}.`,
     call: (window, from) => `Un membre de notre équipe vous appellera le ${window}${from ? `, du ${from},` : ''} pour en discuter.`,
     noNeed: "Inutile de nous appeler d'ici là.",
     otherTime: (phone) => `Si ce moment ne vous convient pas, ${phone ? `appelez-nous au ${phone}` : 'veuillez communiquer avec la clinique'}.`,

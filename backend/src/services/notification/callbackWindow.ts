@@ -146,12 +146,12 @@ export const calculateCallbackWindow = (
 // "Wed, Oct 7, 10 AM – 12 PM" in the clinic's timezone (used in SMS/email text)
 export type Language = 'en' | 'fr';
 
-// English: "Wed, Sep 30, 10 AM – 12 PM"; French: "mer. 30 sept., entre 10 h et 12 h"
+// English: "Wed, Sep 30, 10 AM – 12 PM"; French: "mer. 30 sept., de 10 h à 12 h"
 export const formatCallbackWindow = (window: CallbackWindow, timeZone: string, language: Language = 'en'): string => {
   const locale = language === 'fr' ? 'fr-CA' : 'en-US';
   const date = new Intl.DateTimeFormat(locale, { timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(window.start);
   const time = (d: Date) => new Intl.DateTimeFormat(locale, { timeZone, hour: 'numeric' }).format(d);
   return language === 'fr'
-    ? `${date}, entre ${time(window.start)} et ${time(window.end)}`
+    ? `${date}, de ${time(window.start)} à ${time(window.end)}`
     : `${date}, ${time(window.start)} – ${time(window.end)}`;
 };
