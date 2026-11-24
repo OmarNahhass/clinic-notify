@@ -5,6 +5,7 @@
 // Fills a separate database with a realistic, entirely FAKE clinic, for showing the product:
 //   npm run demo         reset + seed clinic_notify_demo, then start the API on http://localhost:5000
 //   npm run demo:seed    reset + seed only
+//   add --french (npm run demo -- --french) for a Montreal clinic that works in French
 // Then run the dashboard as usual (cd frontend && npm run dev) and log in with the printed account.
 //
 // Safety: refuses to run in production, or on any database whose name doesn't contain "demo",
@@ -13,6 +14,7 @@
 
 const DEMO_DB = process.env.DEMO_DATABASE_URL || 'postgresql://postgres:postgres@localhost:5432/clinic_notify_demo';
 const serve = process.argv.includes('--serve');
+const french = process.argv.includes('--french');
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run the demo in production.');
@@ -32,12 +34,13 @@ process.env.JWT_SECRET = process.env.DEMO_JWT_SECRET || 'demo-only-jwt-secret-no
 process.env.ENCRYPTION_KEY = process.env.DEMO_ENCRYPTION_KEY || Buffer.alloc(32, 0x44).toString('base64');
 // The demo never sends real texts or emails, even if backend/.env has provider keys: messages go to the log
 for (const key of ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL']) process.env[key] = '';
+process.env.QUIET_ENV_WARNING = '1'; // those blanks are deliberate
 
 const knex = require('knex');
 const bcrypt = require('bcryptjs');
 
 export const DEMO_LOGIN = { email: 'demo@example.com', password: 'demo-clinic-notify' };
-const TIMEZONE = 'America/New_York';
+const TIMEZONE = 'America/Toronto'; // Toronto and Montreal share it
 
 // ---- Deterministic randomness: the demo looks the same every time ----
 let seed = 20261119;
@@ -78,15 +81,53 @@ const businessDaysBefore = (day: Date, n: number) => {
   return d;
 };
 
-// ---- Fake people and tests ----
-const FIRST = ['Maria', 'James', 'Aisha', 'Robert', 'Linh', 'Carlos', 'Fatima', 'David', 'Grace', 'Omar', 'Priya', 'Michael', 'Sofia', 'Daniel', 'Hannah', 'Kwame', 'Elena', 'Tom', 'Yuki', 'Rachel', 'Luis', 'Nadia', 'Peter', 'Amara'];
-const LAST = ['Alvarez', 'Bennett', 'Chen', 'Dubois', 'Edwards', 'Fischer', 'Garcia', 'Hassan', 'Ivanova', 'Johnson', 'Kowalski', 'Lopez', 'Mensah', 'Nguyen', 'Okafor', 'Patel', 'Quinn', 'Rossi', 'Schmidt', 'Tanaka', 'Usman', 'Vargas', 'Walsh', 'Young'];
-const AREA_CODES = ['212', '312', '415', '617', '646', '718'];
+// ---- The clinic, its people and its tests (staff see test names; patients never do) ----
 // [name, turnaround hours, weight]
-const TESTS: [string, number, number][] = [
-  ['CBC', 24, 6], ['Comprehensive Metabolic Panel', 24, 5], ['Lipid Panel', 48, 5], ['Hemoglobin A1c', 48, 4],
-  ['TSH', 48, 3], ['Urinalysis', 24, 3], ['Vitamin D, 25-Hydroxy', 72, 2], ['Basic Metabolic Panel', 24, 2], ['PSA', 72, 1],
-];
+type TestDef = [string, number, number];
+const SETUP = french ? {
+  clinicName: 'Clinique médicale du Plateau',
+  clinicPhone: '+15145550100',
+  replyTo: 'accueil@example.com',
+  language: 'fr',
+  staff: ['Julie Tremblay', 'Marc Gagnon', 'Sophie Roy', 'Alex Côté'],
+  first: ['Marie', 'Jean', 'Sophie', 'Louis', 'Nathalie', 'Karim', 'Émilie', 'François', 'Chloé', 'Samir', 'Isabelle', 'Olivier',
+    'Camille', 'Gabriel', 'Léa', 'Mamadou', 'Julie', 'Antoine', 'Yasmine', 'Pierre', 'Ana', 'Thomas', 'Fatou', 'Benoît'],
+  last: ['Tremblay', 'Gagnon', 'Roy', 'Côté', 'Bouchard', 'Gauthier', 'Morin', 'Lavoie', 'Fortin', 'Gagné', 'Ouellet', 'Pelletier',
+    'Bélanger', 'Lévesque', 'Bergeron', 'Leblanc', 'Paquette', 'Girard', 'Simard', 'Boucher', 'Caron', 'Beaulieu', 'Cloutier', 'Dubé'],
+  areaCodes: ['514', '438', '450'],
+  tests: [
+    ['FSC (formule sanguine complète)', 24, 6], ['Électrolytes et créatinine', 24, 5], ['Bilan lipidique', 48, 5], ['HbA1c', 48, 4],
+    ['TSH', 48, 3], ["Analyse d'urine", 24, 3], ['Ferritine', 48, 2], ['Vitamine B12', 72, 2], ['Culture de gorge', 48, 1],
+  ] as TestDef[],
+} : {
+  clinicName: 'Riverside Family Medicine',
+  clinicPhone: '+14165550100',
+  replyTo: 'frontdesk@example.com',
+  language: 'en',
+  staff: ['Dana Rivera', 'Sam Patel', 'Jordan Lee', 'Alex Kim'],
+  first: ['Maria', 'James', 'Aisha', 'Robert', 'Linh', 'Carlos', 'Fatima', 'David', 'Grace', 'Omar', 'Priya', 'Michael',
+    'Sofia', 'Daniel', 'Hannah', 'Kwame', 'Elena', 'Tom', 'Yuki', 'Rachel', 'Mathieu', 'Nadia', 'Peter', 'Amara'],
+  last: ['Singh', 'MacDonald', 'Chen', 'Tremblay', 'Wong', 'Fischer', 'Garcia', 'Hassan', 'Ivanova', 'Campbell', 'Kowalski', 'Lopez',
+    'Mensah', 'Nguyen', 'Okafor', 'Patel', 'Gagnon', 'Rossi', 'Brown', 'Tanaka', 'Usman', 'Martin', 'Walsh', 'Young'],
+  areaCodes: ['416', '647', '437', '905'],
+  tests: [
+    ['CBC', 24, 6], ['Electrolytes and creatinine', 24, 5], ['Lipid profile', 48, 5], ['HbA1c', 48, 4],
+    ['TSH', 48, 3], ['Urinalysis', 24, 3], ['Ferritin', 48, 2], ['Vitamin B12', 72, 2], ['Throat swab culture', 48, 1],
+  ] as TestDef[],
+};
+const OTHER_LANGUAGE = french ? 'en' : 'fr';
+const TESTS = SETUP.tests;
+
+// Order numbers like the dashboard makes (M-4FXK8N), from the seeded random, so the demo is the same every run
+const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+const usedCodes = new Set<string>();
+const orderCode = (): string => {
+  const code = `M-${Array.from({ length: 6 }, () => CODE_ALPHABET[Math.floor(random() * CODE_ALPHABET.length)]).join('')}`;
+  if (usedCodes.has(code)) return orderCode();
+  usedCodes.add(code);
+  return code;
+};
+
 const pickTest = () => {
   const total = TESTS.reduce((s, t) => s + t[2], 0);
   let r = random() * total;
@@ -128,19 +169,20 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
 
   // ---- Clinic and staff ----
   const apiKey = generateApiKey();
+  // No EHR connection: the front desk adds orders by hand, which is how most clinics would start
   const [clinic] = await db('clinics').insert({
-    name: 'Riverside Family Medicine', email: 'frontdesk@example.com', timezone: TIMEZONE, ehr_system: 'epic',
-    phone: '+16465550100', reply_to_email: 'frontdesk@example.com', // fictional 555-01xx number
+    name: SETUP.clinicName, email: SETUP.replyTo, timezone: TIMEZONE, ehr_system: 'none', language: SETUP.language,
+    phone: SETUP.clinicPhone, reply_to_email: SETUP.replyTo, // fictional 555-01xx number
     api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, created_at: addDays(new Date(), -60),
   }).returning('*');
 
   const hash = (p: string) => bcrypt.hashSync(p, 10);
   const today = todayInClinic();
   const staffRows = [
-    { name: 'Dana Rivera', email: DEMO_LOGIN.email, role: 'admin', password_hash: hash(DEMO_LOGIN.password), last_login_at: new Date() },
-    { name: 'Sam Patel', email: 'sam.patel@example.com', role: 'staff', password_hash: hash(`unused-${random()}`), last_login_at: clinicTime(today, 8, 52) },
-    { name: 'Jordan Lee', email: 'jordan.lee@example.com', role: 'staff', password_hash: hash(`unused-${random()}`), last_login_at: clinicTime(addDays(today, -1), 9, 4) },
-    { name: 'Alex Kim', email: 'alex.kim@example.com', role: 'staff', password_hash: null, last_login_at: null }, // invited, not joined yet
+    { name: SETUP.staff[0], email: DEMO_LOGIN.email, role: 'admin', password_hash: hash(DEMO_LOGIN.password), last_login_at: new Date() },
+    { name: SETUP.staff[1], email: 'staff1@example.com', role: 'staff', password_hash: hash(`unused-${random()}`), last_login_at: clinicTime(today, 8, 52) },
+    { name: SETUP.staff[2], email: 'staff2@example.com', role: 'staff', password_hash: hash(`unused-${random()}`), last_login_at: clinicTime(addDays(today, -1), 9, 4) },
+    { name: SETUP.staff[3], email: 'staff3@example.com', role: 'staff', password_hash: null, last_login_at: null }, // invited, not joined yet
   ];
   const users = await db('users')
     .insert(staffRows.map((u) => ({ ...u, clinic_id: clinic.id, created_at: addDays(new Date(), -55) })))
@@ -154,7 +196,6 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
   const audit: Record<string, unknown>[] = [];
   const now = new Date();
   let patientNo = 0;
-  let orderNo = 418_200;
 
   const days: Date[] = [];
   for (let d = -13; d <= 3; d++) if (isWeekday(addDays(today, d))) days.push(addDays(today, d));
@@ -165,9 +206,14 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
 
     for (let i = 0; i < count; i++) {
       patientNo++;
-      const first = pick(FIRST);
-      const last = pick(LAST);
-      const phone = `+1${AREA_CODES[patientNo % AREA_CODES.length]}5550${String(100 + (patientNo % 100)).slice(1)}`;
+      const first = pick(SETUP.first);
+      const last = pick(SETUP.last);
+      // 555-0100 to 555-0199 is reserved for fiction
+      const phone = `+1${SETUP.areaCodes[patientNo % SETUP.areaCodes.length]}55501${String(100 + (patientNo % 100)).slice(1)}`;
+      // Most patients take the clinic's language; some have chosen the other one
+      const language = random() < 0.15 ? OTHER_LANGUAGE : undefined;
+      const orderNumber = orderCode();
+      const enteredBy = pick(callers);
       const hasEmail = random() < 0.3;
       const emailOnly = hasEmail && random() < 0.25;
 
@@ -194,23 +240,28 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
       const [patient] = await db('patients').insert({
         ...toPatientInsert({
           clinicId: clinic.id,
-          ehrPatientId: `EPIC-${100_000 + patientNo}`,
+          ehrPatientId: `C-${10_000 + patientNo}`, // the chart number
           name: `${first} ${last}`,
           phone: emailOnly ? undefined : phone,
           email: hasEmail ? `${first}.${last}${patientNo}@example.com`.toLowerCase() : undefined,
           preferredChannel: emailOnly ? 'email' : hasEmail ? 'both' : 'sms',
+          language,
         }),
         created_at: orderedAt,
         updated_at: orderedAt,
       }).returning('id');
 
       const [test] = await db('tests_ordered').insert({
-        ...toTestOrderInsert({ clinicId: clinic.id, patientId: patient.id, ehrOrderId: `ORD-${orderNo++}`, testType, orderedAt, turnaroundHours }),
+        ...toTestOrderInsert({ clinicId: clinic.id, patientId: patient.id, ehrOrderId: orderNumber, testType, orderedAt, turnaroundHours, source: 'manual' }),
         status: outcome === 'order_cancelled' ? 'cancelled' : resulted ? 'resulted' : 'ordered',
         resulted_at: resulted ? new Date(readyAt.getTime() - between(10, 90) * 60_000) : null,
         created_at: orderedAt,
         updated_at: orderedAt,
       }).returning('id');
+
+      // Typed in by someone at the front desk
+      audit.push({ occurred_at: orderedAt, actor_type: 'user', actor_id: enteredBy.id, clinic_id: clinic.id, action: 'create', resource: 'test_order',
+        resource_id: test.id, new_value: { test_type: testType, expected_ready_at: readyAt }, ip_address: ipOf[enteredBy.id] });
 
       const channels = emailOnly ? ['email'] : hasEmail ? ['sms', 'email'] : ['sms'];
       const sentAt = new Date(orderedAt.getTime() + between(1, 4) * 60_000);
@@ -227,13 +278,13 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
         await db('sms_opt_outs').insert({ phone_hash: phoneHash(phone), source: 'reply', opted_out_at: addDays(orderedAt, -20) });
         notification = { status: 'cancelled', attempts: 1, last_error: 'sms: patient opted out of texts (replied STOP)' };
       } else if (outcome === 'failed') {
-        notification = { status: 'failed', attempts: 1, sent_at: sentAt, last_error: 'sms: carrier reported undelivered (Twilio error 30003)', provider_message_id: `SMdemo${orderNo}` };
+        notification = { status: 'failed', attempts: 1, sent_at: sentAt, last_error: 'sms: carrier reported undelivered (Twilio error 30003)', provider_message_id: `SMdemo${patientNo}` };
       } else if (outcome === 'order_cancelled') {
         notification = { status: 'cancelled', attempts: 0 };
       } else if (emailOnly) {
-        notification = { status: 'sent', attempts: 1, sent_at: sentAt, provider_message_id: `demo-email-${orderNo}` };
+        notification = { status: 'sent', attempts: 1, sent_at: sentAt, provider_message_id: `demo-email-${patientNo}` };
       } else {
-        notification = { status: 'delivered', attempts: 1, sent_at: sentAt, delivered_at: new Date(sentAt.getTime() + between(4, 40) * 1000), provider_message_id: `SMdemo${orderNo}` };
+        notification = { status: 'delivered', attempts: 1, sent_at: sentAt, delivered_at: new Date(sentAt.getTime() + between(4, 40) * 1000), provider_message_id: `SMdemo${patientNo}` };
       }
       await db('notifications').insert({ ...base, scheduled_for: orderedAt, ...notification, updated_at: sentAt });
 
@@ -285,11 +336,11 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
     (SELECT count(*) FROM call_logs) AS calls, (SELECT count(*) FROM audit_trail) AS audit`);
   const c = counts.rows[0];
   console.log(`
-Demo clinic ready in "${dbName}": Riverside Family Medicine (${TIMEZONE})
+Demo clinic ready in "${dbName}": ${SETUP.clinicName} (${TIMEZONE}, messages in ${french ? 'French' : 'English'})
   ${c.patients} patients, ${c.notifications} notifications, ${c.calls} logged calls, ${c.audit} audit records
 
   Log in at http://localhost:3000 (cd frontend && npm run dev)
-    email:    ${DEMO_LOGIN.email}       (admin: Dana Rivera)
+    email:    ${DEMO_LOGIN.email}       (admin: ${SETUP.staff[0]})
     password: ${DEMO_LOGIN.password}
 
   EHR API key for this demo clinic: ${apiKey.key}

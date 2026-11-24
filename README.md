@@ -131,8 +131,11 @@ cd frontend && npm run dev       # in a second terminal
 
 Log in at http://localhost:3000 as `demo@example.com` / `demo-clinic-notify` (Dana Rivera, admin).
 
-**What's in it:** Riverside Family Medicine has:
-- about 45 lab orders, with callbacks every weekday from two weeks ago to two days ahead
+For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médicale du Plateau in Montreal, which sends messages in French and uses French test names. The admin is Julie Tremblay, with the same login.
+
+**What's in it:** Riverside Family Medicine, a Toronto clinic with no EHR connection, has:
+- about 50 lab orders typed in by the front desk (order numbers like M-4FXK8N), with callbacks every weekday from two weeks ago to two days ahead
+- some patients who chose French (or English, in the French demo)
 - texts that were delivered, failed, opted out or cancelled
 - call outcomes, with some patients still to call today
 - four staff members, one of them with an invitation still pending

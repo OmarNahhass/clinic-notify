@@ -108,8 +108,9 @@ const getEnv = (): EnvConfig => {
 
   const missing = requiredVars.filter((varName) => !process.env[varName]);
 
-  // Tests set only what they need (tests/setup/env.ts) and rely on the defaults below
-  if (missing.length > 0 && process.env.NODE_ENV !== 'test') {
+  // Tests set only what they need (tests/setup/env.ts) and rely on the defaults below; the demo blanks the
+  // provider keys on purpose (QUIET_ENV_WARNING), so the warning would only confuse whoever runs it
+  if (missing.length > 0 && process.env.NODE_ENV !== 'test' && !process.env.QUIET_ENV_WARNING) {
     console.warn(`⚠️  Missing environment variables: ${missing.join(', ')}`);
     console.warn('ℹ️  Copy .env.example to .env and fill in the values');
   }
