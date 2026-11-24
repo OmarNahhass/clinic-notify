@@ -3,6 +3,7 @@
 // ============================================
 
 export type EhrSystem = 'epic' | 'cerner' | 'none';
+export type Language = 'en' | 'fr'; // language of patient messages
 
 // Exactly what is stored in the `clinics` table (column names match the database)
 export interface ClinicRow {
@@ -15,6 +16,7 @@ export interface ClinicRow {
   timezone: string;
   phone: string | null; // E.164; shown to patients as the number to call and the one we call from
   reply_to_email: string | null; // where patients' email replies go
+  language: Language; // default for patient messages; a patient can have their own
   created_at: Date;
   updated_at: Date;
 }
@@ -29,6 +31,7 @@ export interface Clinic {
   timezone: string;
   phone: string | null;
   replyToEmail: string | null;
+  language: Language;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -42,6 +45,7 @@ export const toClinic = (row: ClinicRow): Clinic => ({
   timezone: row.timezone,
   phone: row.phone,
   replyToEmail: row.reply_to_email,
+  language: row.language,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

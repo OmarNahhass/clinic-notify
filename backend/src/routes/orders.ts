@@ -33,6 +33,8 @@ const createSchema = Joi.object({
   chartNumber: Joi.string().trim().max(100).allow(''),
   phone: optionalPhoneRule(Joi),
   email: Joi.string().trim().lowercase().email().max(255).allow('', null),
+  // The patient's language for messages; empty: the clinic's
+  language: Joi.string().valid('en', 'fr').allow(''),
   // Staff confirm the patient agreed to be contacted this way; we don't message people who didn't
   patientConsented: Joi.boolean().valid(true).required()
     .messages({ 'any.only': 'Confirm the patient agreed to get messages', 'any.required': 'Confirm the patient agreed to get messages' }),
@@ -48,7 +50,7 @@ const validate = (body: unknown) => {
   if (details.length > 0) throw ValidationError('Validation failed', details);
   return value as {
     testType: string; turnaroundDays: number; patientName?: string; chartNumber?: string;
-    phone?: string; email?: string;
+    phone?: string; email?: string; language?: 'en' | 'fr' | '';
   };
 };
 
@@ -82,6 +84,7 @@ router.post(
           name: input.patientName || undefined,
           phone: input.phone || undefined,
           email: input.email || undefined,
+          language: input.language || undefined,
         },
       }], actorOf(req));
 

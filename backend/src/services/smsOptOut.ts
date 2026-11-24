@@ -9,8 +9,9 @@ import { recordAudit } from './audit';
 // Phones are stored encrypted with a random IV, so they can't be looked up; opt-outs are matched by a
 // keyed hash of the E.164 number instead. The "phone:" prefix keeps these hashes apart from EHR id hashes.
 
-// The keywords US carriers and Twilio treat as opt-out / opt-in
-const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'OPTOUT', 'REVOKE']);
+// The keywords carriers and Twilio treat as opt-out / opt-in, plus the French ones our French texts ask for
+// ("Repondez ARRET"). Twilio doesn't block texts after ARRET by itself; the scheduler's opt-out check does.
+const STOP_WORDS = new Set(['STOP', 'STOPALL', 'UNSUBSCRIBE', 'CANCEL', 'END', 'QUIT', 'OPTOUT', 'REVOKE', 'ARRET', 'ARRÊT']);
 const START_WORDS = new Set(['START', 'UNSTOP', 'YES']);
 
 export type OptOutSource = 'reply' | 'carrier';

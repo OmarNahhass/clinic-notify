@@ -21,6 +21,7 @@ const patientSchema = Joi.object({
   name: Joi.string().trim().max(255),
   phone: Joi.string().trim().pattern(E164).message('"patient.phone" must be E.164, e.g. +12025550142'),
   email: Joi.string().trim().email({ tlds: { allow: false } }),
+  language: Joi.string().valid('en', 'fr'),
 });
 
 const messageSchema = Joi.alternatives().conditional('.type', {
@@ -90,6 +91,7 @@ export const mockAdapter: EhrAdapter = {
               name: value.patient.name,
               phone: value.patient.phone,
               email: value.patient.email,
+              language: value.patient.language,
             },
           },
         ];

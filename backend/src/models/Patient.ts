@@ -1,4 +1,5 @@
 import { encryptOptional, decryptOptional, hashIdentifier } from '../services/crypto';
+import { Language } from './Clinic';
 
 // ============================================
 // PATIENT MODEL
@@ -19,6 +20,7 @@ export interface PatientRow {
   phone_encrypted: string | null;
   email_encrypted: string | null;
   preferred_channel: NotificationChannel;
+  language: Language | null; // null: the clinic's language
   created_at: Date;
   updated_at: Date;
   deleted_at: Date | null;
@@ -52,6 +54,7 @@ export interface NewPatient {
   phone?: string | null;
   email?: string | null;
   preferredChannel?: NotificationChannel;
+  language?: Language;
 }
 
 // ============================================
@@ -66,6 +69,7 @@ export const toPatientInsert = (input: NewPatient) => ({
   phone_encrypted: encryptOptional(input.phone),
   email_encrypted: encryptOptional(input.email),
   preferred_channel: input.preferredChannel ?? 'sms',
+  language: input.language ?? null,
 });
 
 export const toPatient = (row: PatientRow): Patient => ({

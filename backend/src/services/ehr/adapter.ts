@@ -18,6 +18,7 @@ export interface EhrPatientContact {
   name?: string;
   phone?: string; // E.164 format, e.g. "+12025550142" - adapters normalize before returning
   email?: string;
+  language?: 'en' | 'fr'; // the patient's preferred language for messages, if the EHR knows it
 }
 
 // A test was ordered -> we create the patient (if new), the test order, and schedule a notification

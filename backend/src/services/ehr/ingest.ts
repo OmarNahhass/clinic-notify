@@ -113,6 +113,7 @@ const handleOrderPlaced = async (
           phone: contact.phone,
           email: contact.email,
           preferredChannel: preferredChannelFor(contact.phone, contact.email),
+          language: contact.language,
         })
       )
       .returning('*');
@@ -124,6 +125,7 @@ const handleOrderPlaced = async (
     if (contact.name) changes.name_encrypted = encrypt(contact.name);
     if (contact.phone) changes.phone_encrypted = encrypt(contact.phone);
     if (contact.email) changes.email_encrypted = encrypt(contact.email);
+    if (contact.language) changes.language = contact.language;
     if (Object.keys(changes).length > 0) {
       [patient] = await trx<PatientRow>('patients').where({ id: patient.id }).update(changes).returning('*');
       await audit({ ...auditBase, action: 'update', resource: 'patient', resourceId: patient.id,

@@ -1,18 +1,21 @@
-import { CallbackWindow, formatCallbackWindow } from './callbackWindow';
+import { CallbackWindow, formatCallbackWindow, Language } from './callbackWindow';
 import { formatPhone } from '../phone';
 
 // ============================================
-// PATIENT MESSAGE TEXT
+// PATIENT MESSAGE TEXT  (English and French)
 // ============================================
-// Privacy rules (HIPAA minimum necessary):
+// Privacy rules (HIPAA / PHIPA minimum necessary):
 //   - Never include the test name: SMS is unencrypted and shows on lock screens, and a name
 //     like "HIV Panel" would reveal health information. (There is deliberately no testType input.)
 //   - Never include the patient's name, results, or anything clinical
 //   - Only: clinic name, when results are expected, when we'll call, and the clinic's phone number
-// SMS text sticks to the GSM-7 character set (plain "-", no curly quotes or emoji); a single
-// non-GSM character makes carriers split messages at 70 characters instead of 160.
-// Without a clinic phone, names up to 47 characters keep the SMS to one 160-character segment; with a
-// North American phone ("from (416) 555-0123" adds 20), up to 27. Longer ones send as two segments.
+// SMS text sticks to the GSM-7 character set: a single character outside it (an emoji, a curly quote,
+// or French letters like ê, ç, î) makes carriers split messages at 70 characters instead of 160.
+// toGsm() swaps those for their plain versions (ê -> e); é, è, à and ù are in GSM-7 and stay.
+// English fits one 160-character segment with clinic names up to 27 characters with a North American
+// phone, 47 without. French is longer: 21 and 41.
+
+export type { Language };
 
 export interface MessageInput {
   clinicName: string;
@@ -21,6 +24,7 @@ export interface MessageInput {
   callbackWindow: CallbackWindow;
   clinicPhone?: string | null; // E.164: the number we call from, and the one to call if the time doesn't work
   replyToEmail?: string | null; // where the patient's reply to the email goes
+  language?: Language; // default English
 }
 
 export interface EmailContent {
@@ -31,12 +35,24 @@ export interface EmailContent {
   replyTo?: string;
 }
 
-const formatDay = (date: Date, timeZone: string) =>
-  new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' }).format(date);
+const formatDay = (date: Date, timeZone: string, language: Language) =>
+  new Intl.DateTimeFormat(language === 'fr' ? 'fr-CA' : 'en-US', { timeZone, weekday: 'short', month: 'short', day: 'numeric' })
+    .format(date);
 
-// Replace typographic characters that aren't in GSM-7
+// Every character GSM-7 can send in one segment
+const GSM7 = new Set(
+  '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà'
+);
+
+// Replace characters that aren't in GSM-7 with the nearest one that is
 const toGsm = (text: string) =>
-  text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/ | /g, ' ');
+  Array.from(
+    text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[  ]/g, ' ')
+  ).map((ch) => {
+    if (GSM7.has(ch)) return ch;
+    const plain = ch.normalize('NFD').replace(/[̀-ͯ]/g, ''); // ê -> e, Î -> I, ç -> c
+    return Array.from(plain).every((c) => GSM7.has(c)) ? plain : ch;
+  }).join('');
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -46,14 +62,21 @@ const escapeHtml = (text: string) =>
 // ============================================
 
 export const buildSmsText = (input: MessageInput): string => {
-  const readyDay = formatDay(input.resultsReadyAt, input.timeZone);
-  const window = formatCallbackWindow(input.callbackWindow, input.timeZone);
+  const language = input.language ?? 'en';
+  const readyDay = formatDay(input.resultsReadyAt, input.timeZone, language);
+  const window = formatCallbackWindow(input.callbackWindow, input.timeZone, language);
+  const phone = input.clinicPhone ? formatPhone(input.clinicPhone) : null;
 
   // "from <number>" doubles as caller ID and the number to call back, in the fewest characters
-  const from = input.clinicPhone ? ` from ${formatPhone(input.clinicPhone)}` : '';
+  if (language === 'fr') {
+    return toGsm(
+      `${input.clinicName} : Vos résultats d'examen sont attendus d'ici le ${readyDay}. ` +
+        `Nous vous appellerons le ${window}${phone ? `, du ${phone}` : ''}. Répondez ARRET pour vous désabonner`
+    );
+  }
   return toGsm(
     `${input.clinicName}: Your test results are expected by ${readyDay}. ` +
-      `We'll call you ${window}${from}. Reply STOP to opt out`
+      `We'll call you ${window}${phone ? ` from ${phone}` : ''}. Reply STOP to opt out`
   );
 };
 
@@ -61,42 +84,65 @@ export const buildSmsText = (input: MessageInput): string => {
 // EMAIL
 // ============================================
 
+interface EmailWording {
+  subject: string;
+  greeting: string;
+  ready: (clinic: string, day: string) => string;
+  call: (window: string, from: string) => string; // `from` is '' or the (possibly linked) phone
+  noNeed: string;
+  otherTime: (phone: string | null) => string;
+}
+
+const WORDING: Record<Language, (clinic: string) => EmailWording> = {
+  en: (clinic) => ({
+    subject: `An update from ${clinic} about your test`,
+    greeting: 'Hello,',
+    ready: (c, day) => `Your test results from ${c} should be ready by ${day}.`,
+    call: (window, from) => `A member of our team will call you ${window}${from ? ` from ${from}` : ''} to go over them.`,
+    noNeed: 'No need to call us in the meantime.',
+    otherTime: (phone) => `If that time does not work for you, ${phone ? `call us at ${phone}` : 'please contact the clinic'}.`,
+  }),
+  fr: (clinic) => ({
+    subject: `Des nouvelles de ${clinic} au sujet de votre examen`,
+    greeting: 'Bonjour,',
+    ready: (c, day) => `Les résultats de votre examen à ${c} devraient être prêts d'ici le ${day}.`,
+    call: (window, from) => `Un membre de notre équipe vous appellera le ${window}${from ? `, du ${from},` : ''} pour en discuter.`,
+    noNeed: "Inutile de nous appeler d'ici là.",
+    otherTime: (phone) => `Si ce moment ne vous convient pas, ${phone ? `appelez-nous au ${phone}` : 'veuillez communiquer avec la clinique'}.`,
+  }),
+};
+
 export const buildEmail = (input: MessageInput): EmailContent => {
-  const readyDay = formatDay(input.resultsReadyAt, input.timeZone);
-  const window = formatCallbackWindow(input.callbackWindow, input.timeZone);
-
+  const language = input.language ?? 'en';
+  const readyDay = formatDay(input.resultsReadyAt, input.timeZone, language);
+  const window = formatCallbackWindow(input.callbackWindow, input.timeZone, language);
   const phone = input.clinicPhone ? formatPhone(input.clinicPhone) : null;
-
-  const subject = `An update from ${input.clinicName} about your test`;
-  const callLine = `A member of our team will call you ${window}${phone ? ` from ${phone}` : ''} to go over them.`;
-  const otherTime = phone
-    ? `No need to call us in the meantime. If that time does not work for you, call us at ${phone}.`
-    : 'No need to call us in the meantime. If that time does not work for you, please contact the clinic.';
+  const words = WORDING[language](input.clinicName);
 
   const text = [
-    'Hello,',
+    words.greeting,
     '',
-    `Your test results from ${input.clinicName} should be ready by ${readyDay}.`,
-    callLine,
+    words.ready(input.clinicName, readyDay),
+    words.call(window, phone ?? ''),
     '',
-    otherTime,
+    `${words.noNeed} ${words.otherTime(phone)}`,
     '',
     `- ${input.clinicName}`,
   ].join('\n');
 
   const clinic = escapeHtml(input.clinicName);
   // tel: links let a patient on a phone call back with one tap
-  const phoneHtml = phone ? `<a href="tel:${escapeHtml(input.clinicPhone!)}">${escapeHtml(phone)}</a>` : '';
+  const phoneHtml = phone ? `<a href="tel:${escapeHtml(input.clinicPhone!)}">${escapeHtml(phone)}</a>` : null;
   const html = `<!doctype html>
-<html>
+<html lang="${language}">
   <body style="font-family: Arial, sans-serif; color: #222; line-height: 1.5;">
-    <p>Hello,</p>
-    <p>Your test results from ${clinic} should be ready by <strong>${escapeHtml(readyDay)}</strong>.</p>
-    <p>A member of our team will call you <strong>${escapeHtml(window)}</strong>${phone ? ` from ${phoneHtml}` : ''} to go over them.</p>
-    <p>No need to call us in the meantime. If that time does not work for you, ${phone ? `call us at ${phoneHtml}` : 'please contact the clinic'}.</p>
+    <p>${escapeHtml(words.greeting)}</p>
+    <p>${words.ready(clinic, `<strong>${escapeHtml(readyDay)}</strong>`)}</p>
+    <p>${words.call(`<strong>${escapeHtml(window)}</strong>`, phoneHtml ?? '')}</p>
+    <p>${escapeHtml(words.noNeed)} ${words.otherTime(phoneHtml)}</p>
     <p>- ${clinic}</p>
   </body>
 </html>`;
 
-  return { subject, text, html, fromName: input.clinicName, replyTo: input.replyToEmail ?? undefined };
+  return { subject: words.subject, text, html, fromName: input.clinicName, replyTo: input.replyToEmail ?? undefined };
 };
