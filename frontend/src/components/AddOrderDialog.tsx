@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { toApiError } from '../api/client';
+import { Language, LANGUAGE_LABELS } from '../api/auth';
 import { createOrder, CreatedOrder, NewOrderInput } from '../api/orders';
 import { formatDateTime, formatTime } from '../utils/clinicTime';
 import { Alert, Button, SelectField, TextField } from './ui';
@@ -17,14 +18,15 @@ const COMMON_TESTS = [
 
 type FormValues = Omit<NewOrderInput, 'turnaroundDays'> & { turnaroundDays: string };
 
-export const AddOrderDialog = ({ timeZone, onClose, onShowDay }: {
+export const AddOrderDialog = ({ timeZone, clinicLanguage, onClose, onShowDay }: {
   timeZone: string;
+  clinicLanguage: Language;
   onClose: () => void;
   onShowDay: (isoDate: string) => void; // jump the callbacks list to the new order's callback day
 }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
-  const { register, handleSubmit, formState, setError, reset } = useForm<FormValues>({ defaultValues: { turnaroundDays: '3' } });
+  const { register, handleSubmit, formState, setError, reset } = useForm<FormValues>({ defaultValues: { turnaroundDays: '3', language: '' } });
   const [formError, setFormError] = useState<string | null>(null);
   const [created, setCreated] = useState<CreatedOrder | null>(null);
 
@@ -121,6 +123,12 @@ export const AddOrderDialog = ({ timeZone, onClose, onShowDay }: {
                 {...register('email')} error={formState.errors.email?.message} />
             </div>
             <p className="text-xs text-slate-500">A phone, an email, or both. With both, the patient gets a text and an email.</p>
+            <div className="sm:w-1/2 sm:pr-2">
+              <SelectField label="Message language" {...register('language')} error={formState.errors.language?.message}>
+                <option value="">Clinic default ({LANGUAGE_LABELS[clinicLanguage]})</option>
+                {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l]}</option>)}
+              </SelectField>
+            </div>
           </fieldset>
 
           <div>

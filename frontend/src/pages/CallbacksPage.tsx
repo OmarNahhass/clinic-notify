@@ -216,7 +216,7 @@ export const CallbacksPage = () => {
       </div>
 
       {addingOrder && (
-        <AddOrderDialog timeZone={timeZone} onClose={() => setAddingOrder(false)}
+        <AddOrderDialog timeZone={timeZone} clinicLanguage={clinic!.language} onClose={() => setAddingOrder(false)}
           onShowDay={(iso) => {
             setStatus('');
             changeDay(todayIn(timeZone, new Date(iso)));

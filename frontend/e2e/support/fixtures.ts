@@ -99,6 +99,7 @@ export const waitForScheduler = async (clinicId: string) => {
 // In development, emails are logged instead of sent; pick a link out of the e2e API's log
 const LOG = path.resolve(here, '../.output/backend.log');
 export const logSize = () => fs.statSync(LOG).size;
+export const logSince = (since: number) => fs.readFileSync(LOG, 'utf8').slice(since);
 export const emailLink = async (since: number, page: 'reset-password' | 'accept-invite') => {
   let link: string | undefined;
   await expect.poll(() => {

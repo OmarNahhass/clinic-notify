@@ -60,5 +60,5 @@ export const downloadExport = async () => {
 };
 
 // Name, phone and reply-to email: what patients see in their messages
-export const updateClinic = async (changes: { name?: string; phone?: string; replyToEmail?: string }) =>
+export const updateClinic = async (changes: { name?: string; phone?: string; replyToEmail?: string; language?: import('./auth').Language }) =>
   (await api.patch<{ clinic: import('./auth').Clinic }>('/admin/clinic', changes)).data.clinic;

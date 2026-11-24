@@ -94,7 +94,7 @@ test('replacing the API key: password required, shown once, old key stops at onc
   expect((await hook(newKey)).status).toBe(400);
 });
 
-test('admins set the clinic phone patients see; staff only see it', async ({ page, browser }) => {
+test('admins set the clinic phone and message language patients see; staff only see them', async ({ page, browser }) => {
   const account = await seedClinic();
   await login(page, account.admin.email);
   await page.getByRole('link', { name: 'Settings' }).click();
@@ -106,6 +106,7 @@ test('admins set the clinic phone patients see; staff only see it', async ({ pag
 
   await phone.fill('416.555.0123');
   await page.getByLabel('Reply-to email').fill('frontdesk@example.com');
+  await page.getByLabel('Message language').selectOption('fr');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. New messages use these details.')).toBeVisible();
   await expect(phone).toHaveValue('(416) 555-0123'); // stored once, shown the same way everywhere
@@ -116,6 +117,7 @@ test('admins set the clinic phone patients see; staff only see it', async ({ pag
   await login(staff, staffUser.email);
   await staff.getByRole('link', { name: 'Settings' }).click();
   await expect(staff.locator('main')).toContainText('(416) 555-0123');
+  await expect(staff.locator('main')).toContainText('French (Français)');
   await expect(staff.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await staffContext.close();
 });

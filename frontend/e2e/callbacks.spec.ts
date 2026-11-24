@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, noSidewaysScroll, openCallbackDay, seedClinic, seedUser, sendOrders, twilioReply, waitForScheduler } from './support/fixtures';
+import { login, logSince, logSize, noSidewaysScroll, openCallbackDay, seedClinic, seedUser, sendOrders, twilioReply, waitForScheduler } from './support/fixtures';
 
 const row = (page: import('@playwright/test').Page, orderId: string) => page.locator('main ul > li', { hasText: orderId });
 
@@ -160,4 +160,25 @@ test('the add-order form explains what the patient needs', async ({ page }) => {
 
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(dialog).toBeHidden();
+});
+
+test("a patient added in French gets their text in French, whatever the clinic's language", async ({ page }) => {
+  const account = await seedClinic();
+  await login(page, account.admin.email);
+  await page.getByRole('button', { name: 'Add order' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add an order' });
+  await expect(dialog.getByLabel('Message language')).toHaveValue(''); // the clinic's, which is English
+  await expect(dialog.getByLabel('Message language')).toContainText('Clinic default (English)');
+
+  const since = logSize();
+  await dialog.getByLabel('Test', { exact: true }).fill('CBC');
+  await dialog.getByLabel('Mobile phone').fill('514 555 0142');
+  await dialog.getByLabel('Message language').selectOption('fr');
+  await dialog.getByRole('checkbox').check();
+  await dialog.getByRole('button', { name: 'Add order' }).click();
+  await expect(page.getByRole('dialog', { name: 'Order added' })).toBeVisible();
+
+  await waitForScheduler(account.clinicId);
+  await expect.poll(() => logSince(since)).toContain('ARRET pour vous désabonner');
+  expect(logSince(since)).not.toContain('Reply STOP');
 });

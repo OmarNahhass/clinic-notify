@@ -208,6 +208,7 @@ For clinics without an EHR connection. Staff type in the order, and it goes thro
   "chartNumber": "C-1001",
   "phone": "(416) 555-0142",
   "email": "jane@example.com",
+  "language": "fr",
   "patientConsented": true
 }
 ```
@@ -217,6 +218,7 @@ For clinics without an EHR connection. Staff type in the order, and it goes thro
 - `phone`, `email`: at least one is required. The phone can be in any common format; it's stored as E.164.
 - `chartNumber` (optional): the patient's chart number in the clinic's EMR. Orders with the same chart number belong to the same patient, and their contact details are refreshed. It's stored only as a hash. Without one, each order creates a new patient.
 - `patientName` (optional): stored encrypted, never shown in the dashboard or the messages.
+- `language` (optional): `en` or `fr`, the patient's language for messages. Empty or missing means the clinic's language.
 - `patientConsented` (required, must be `true`): staff confirm the patient agreed to be contacted.
 
 **Response (201):**
@@ -465,13 +467,14 @@ Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `ord
 ### PATCH /admin/clinic
 Changes what patients see in their messages.
 
-**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com" }`. An empty string clears `phone` or `replyToEmail`.
+**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com", "language": "fr" }`. An empty string clears `phone` or `replyToEmail`.
 
 **Response (200):** `{ "clinic": { ... } }`
 
 - **`phone`:** shown in texts ("We'll call you ... from (416) 555-0123") and emails ("call us at ..."). Any common format is accepted. Numbers that aren't phone numbers get a `422`.
 - **`replyToEmail`:** where patients' replies to the notification email go. Without it, replies go to the sending address.
 - **Sender name:** emails always show the clinic's name as the sender.
+- **`language`:** `en` (the default) or `fr`. The language of texts and emails for patients who don't have their own (see `language` on [POST /orders](#post-orders)). French texts end with "ARRET pour vous désabonner" instead of "Reply STOP to opt out".
 
 ## Staff (admins only)
 
@@ -518,7 +521,7 @@ Twilio's SMS delivery receipts. This endpoint is for Twilio only, not for clinic
 Patients' replies to our texts. In Twilio, set this as the phone number's "A message comes in" webhook: `PUBLIC_BASE_URL/api/v1/webhooks/twilio/inbound`.
 
 - **Signature required:** the same `X-Twilio-Signature` check as the status webhook.
-- **Opt-out words:** a reply that is exactly STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT or REVOKE opts the number out of texts. START, UNSTOP or YES opts it back in. Case and a trailing "." or "!" don't matter.
+- **Opt-out words:** a reply that is exactly STOP, STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT, REVOKE, or the French ARRET or ARRÊT opts the number out of texts. START, UNSTOP or YES opts it back in. Case and a trailing "." or "!" don't matter.
 - **Other replies:** ignored, and never stored or logged, since a patient could write anything.
 - **Response:** empty TwiML, so we send no reply of our own. Twilio sends the standard STOP and START confirmations itself.
 - **Effect:** the scheduler stops texting that number, from any clinic. Email still goes out if the patient has one, and a text-only notification is cancelled with `lastError` explaining why. Twilio error 21610 (the number unsubscribed) is recorded as an opt-out too.

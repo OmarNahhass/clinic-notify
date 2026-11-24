@@ -5,6 +5,7 @@
 // Sends one fake lab order to YOUR email (and/or phone) through the real pipeline, as a patient would get it:
 //   npm run try:message -- --email you@example.com
 //   npm run try:message -- --phone +15551234567          (needs Twilio settings in .env)
+//   add --french for the French version of the message
 // It uses the settings in backend/.env and the development database, in a "Try-it Clinic" of its own.
 export {}; // a module, so its names don't clash with globals like `crypto`
 // The order is fake; the only real data is the address you give it.
@@ -16,6 +17,7 @@ const option = (name: string) => {
 };
 const email = option('email');
 const phone = option('phone');
+const french = args.includes('--french');
 
 if (process.env.NODE_ENV === 'production') {
   console.error('Refusing to run in production.');
@@ -81,7 +83,7 @@ const pickTimezone = () => {
     testType: 'Lipid Panel', // staff see this; the patient's message never names the test
     orderedAt: new Date(),
     expectedTurnaroundHours: 24,
-    patient: { ehrPatientId: `TRY-PATIENT-${Date.now()}`, name: 'Test Patient', email, phone },
+    patient: { ehrPatientId: `TRY-PATIENT-${Date.now()}`, name: 'Test Patient', email, phone, language: french ? 'fr' : 'en' },
   }], { actorType: 'system', actorId: 'try-message' });
   if (!result.notificationId) {
     console.error(`The order was saved but no message was scheduled (${result.outcome}).`);
@@ -95,7 +97,8 @@ const pickTimezone = () => {
 
   if (n.status === 'sent' || n.status === 'delivered') {
     console.log(`\nSent! Order ${orderId}.`);
-    if (email) console.log(`  Check ${email}, including the spam folder. The subject is "An update from Try-it Clinic about your test".`);
+    const subject = french ? 'Des nouvelles de Try-it Clinic au sujet de votre examen' : 'An update from Try-it Clinic about your test';
+    if (email) console.log(`  Check ${email}, including the spam folder. The subject is "${subject}".`);
     if (phone) console.log(`  Check your phone (${phone}). Trial texts start with "Sent from your Twilio trial account".`);
     if (n.last_error) console.log(`  Note: ${n.last_error}`);
   } else if (n.status === 'pending' && n.attempts === 0) {

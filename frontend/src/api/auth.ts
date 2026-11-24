@@ -2,6 +2,9 @@ import { api } from './client';
 
 // Shapes from docs/API.md#auth
 
+export type Language = 'en' | 'fr';
+export const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', fr: 'French (Français)' };
+
 export interface Clinic {
   id: string;
   name: string;
@@ -11,6 +14,7 @@ export interface Clinic {
   timezone: string;
   phone: string | null; // E.164, shown to patients
   replyToEmail: string | null;
+  language: Language; // patient messages, unless a patient has their own
   createdAt: string;
   updatedAt: string;
 }

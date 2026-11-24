@@ -9,6 +9,7 @@ export interface NewOrderInput {
   chartNumber?: string;
   phone?: string;
   email?: string;
+  language?: 'en' | 'fr' | ''; // '' = the clinic's
   patientConsented: boolean;
 }
 
