@@ -1,9 +1,12 @@
+import type { Province } from '../services/notification/holidays';
+
 // ============================================
 // CLINIC MODEL
 // ============================================
 
 export type EhrSystem = 'epic' | 'cerner' | 'none';
 export type Language = 'en' | 'fr'; // language of patient messages
+export type { Province };
 
 // Exactly what is stored in the `clinics` table (column names match the database)
 export interface ClinicRow {
@@ -17,6 +20,7 @@ export interface ClinicRow {
   phone: string | null; // E.164; shown to patients as the number to call and the one we call from
   reply_to_email: string | null; // where patients' email replies go
   language: Language; // default for patient messages; a patient can have their own
+  province: Province | null; // decides which statutory holidays have no callbacks
   created_at: Date;
   updated_at: Date;
 }
@@ -32,6 +36,7 @@ export interface Clinic {
   phone: string | null;
   replyToEmail: string | null;
   language: Language;
+  province: Province | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -46,6 +51,7 @@ export const toClinic = (row: ClinicRow): Clinic => ({
   phone: row.phone,
   replyToEmail: row.reply_to_email,
   language: row.language,
+  province: row.province,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });

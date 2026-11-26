@@ -5,6 +5,14 @@ import { api } from './client';
 export type Language = 'en' | 'fr';
 export const LANGUAGE_LABELS: Record<Language, string> = { en: 'English', fr: 'French (Français)' };
 
+// Callback windows skip the province's statutory holidays (Ontario and Quebec in full; elsewhere the national ones)
+export const PROVINCE_LABELS = {
+  AB: 'Alberta', BC: 'British Columbia', MB: 'Manitoba', NB: 'New Brunswick', NL: 'Newfoundland and Labrador',
+  NS: 'Nova Scotia', NT: 'Northwest Territories', NU: 'Nunavut', ON: 'Ontario', PE: 'Prince Edward Island',
+  QC: 'Quebec', SK: 'Saskatchewan', YT: 'Yukon',
+} as const;
+export type Province = keyof typeof PROVINCE_LABELS;
+
 export interface Clinic {
   id: string;
   name: string;
@@ -15,6 +23,7 @@ export interface Clinic {
   phone: string | null; // E.164, shown to patients
   replyToEmail: string | null;
   language: Language; // patient messages, unless a patient has their own
+  province: Province | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +46,7 @@ export interface RegisterInput {
   password: string;
   timezone: string;
   ehrSystem: Clinic['ehrSystem'];
+  province?: Province | '';
   phone?: string;
 }
 

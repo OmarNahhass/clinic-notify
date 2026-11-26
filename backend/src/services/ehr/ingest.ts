@@ -157,7 +157,7 @@ const handleOrderPlaced = async (
     return { ...base, outcome: 'skipped_no_contact', testOrderId: order.id };
   }
 
-  const window = calculateCallbackWindow(order.expected_ready_at, clinic.timezone);
+  const window = calculateCallbackWindow(order.expected_ready_at, clinic.timezone, { province: clinic.province });
   const [notification] = await trx('notifications')
     .insert(
       toNotificationInsert({

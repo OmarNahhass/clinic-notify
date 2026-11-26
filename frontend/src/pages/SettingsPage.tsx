@@ -1,7 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { downloadExport, updateClinic } from '../api/admin';
-import { changePassword, Language, LANGUAGE_LABELS, replaceApiKey } from '../api/auth';
+import { changePassword, Language, LANGUAGE_LABELS, Province, PROVINCE_LABELS, replaceApiKey } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
@@ -74,7 +74,7 @@ const formatPhone = (e164: string) => {
 const ClinicDetails = () => {
   const { clinic, updateClinic: setClinic } = useSession();
   const { register, handleSubmit, formState, setError, reset } = useForm({
-    defaultValues: { name: clinic!.name, phone: clinic!.phone ? formatPhone(clinic!.phone) : '', replyToEmail: clinic!.replyToEmail ?? '', language: clinic!.language },
+    defaultValues: { name: clinic!.name, phone: clinic!.phone ? formatPhone(clinic!.phone) : '', replyToEmail: clinic!.replyToEmail ?? '', language: clinic!.language, province: (clinic!.province ?? '') as Province | '' },
   });
   const [saved, setSaved] = useState(false);
 
@@ -83,7 +83,7 @@ const ClinicDetails = () => {
     try {
       const updated = await updateClinic(values);
       setClinic(updated);
-      reset({ name: updated.name, phone: updated.phone ? formatPhone(updated.phone) : '', replyToEmail: updated.replyToEmail ?? '', language: updated.language });
+      reset({ name: updated.name, phone: updated.phone ? formatPhone(updated.phone) : '', replyToEmail: updated.replyToEmail ?? '', language: updated.language, province: (updated.province ?? '') as Province | '' });
       setSaved(true);
     } catch (err) {
       toApiError(err).fields.forEach((f) => setError(f.field as 'name' | 'phone' | 'replyToEmail', { message: f.message.replace(/^\w+ /, '') }));
@@ -102,6 +102,11 @@ const ClinicDetails = () => {
       <SelectField label="Message language" hint="For patients without a language of their own. Staff can pick one per patient when adding an order."
         {...register('language')}>
         {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l]}</option>)}
+      </SelectField>
+      <SelectField label="Province" hint="No callbacks are scheduled on its statutory holidays, so patients are never promised a call on a day you're closed."
+        {...register('province')}>
+        <option value="">Not set (national holidays only)</option>
+        {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{PROVINCE_LABELS[p]}</option>)}
       </SelectField>
       <Button type="submit" disabled={formState.isSubmitting || !formState.isDirty}>{formState.isSubmitting ? 'Saving…' : 'Save'}</Button>
     </form>
@@ -215,6 +220,7 @@ export const SettingsPage = () => {
           {!isAdmin && <Fact label="Name" value={clinic!.name} />}
           {!isAdmin && <Fact label="Phone" value={clinic!.phone ? formatPhone(clinic!.phone) : 'Not set'} />}
           {!isAdmin && <Fact label="Message language" value={LANGUAGE_LABELS[clinic!.language]} />}
+          {!isAdmin && <Fact label="Province" value={clinic!.province ? PROVINCE_LABELS[clinic!.province] : 'Not set'} />}
           <Fact label="Contact email" value={clinic!.email} />
           <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
           <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />

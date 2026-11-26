@@ -89,6 +89,7 @@ const SETUP = french ? {
   clinicPhone: '+15145550100',
   replyTo: 'accueil@example.com',
   language: 'fr',
+  province: 'QC',
   staff: ['Julie Tremblay', 'Marc Gagnon', 'Sophie Roy', 'Alex Côté'],
   first: ['Marie', 'Jean', 'Sophie', 'Louis', 'Nathalie', 'Karim', 'Émilie', 'François', 'Chloé', 'Samir', 'Isabelle', 'Olivier',
     'Camille', 'Gabriel', 'Léa', 'Mamadou', 'Julie', 'Antoine', 'Yasmine', 'Pierre', 'Ana', 'Thomas', 'Fatou', 'Benoît'],
@@ -104,6 +105,7 @@ const SETUP = french ? {
   clinicPhone: '+14165550100',
   replyTo: 'frontdesk@example.com',
   language: 'en',
+  province: 'ON',
   staff: ['Dana Rivera', 'Sam Patel', 'Jordan Lee', 'Alex Kim'],
   first: ['Maria', 'James', 'Aisha', 'Robert', 'Linh', 'Carlos', 'Fatima', 'David', 'Grace', 'Omar', 'Priya', 'Michael',
     'Sofia', 'Daniel', 'Hannah', 'Kwame', 'Elena', 'Tom', 'Yuki', 'Rachel', 'Mathieu', 'Nadia', 'Peter', 'Amara'],
@@ -171,7 +173,7 @@ const SLOTS = [9, 11, 14]; // 2-hour callback windows: 9-11, 11-1, 2-4
   const apiKey = generateApiKey();
   // No EHR connection: the front desk adds orders by hand, which is how most clinics would start
   const [clinic] = await db('clinics').insert({
-    name: SETUP.clinicName, email: SETUP.replyTo, timezone: TIMEZONE, ehr_system: 'none', language: SETUP.language,
+    name: SETUP.clinicName, email: SETUP.replyTo, timezone: TIMEZONE, ehr_system: 'none', language: SETUP.language, province: SETUP.province,
     phone: SETUP.clinicPhone, reply_to_email: SETUP.replyTo, // fictional 555-01xx number
     api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, created_at: addDays(new Date(), -60),
   }).returning('*');

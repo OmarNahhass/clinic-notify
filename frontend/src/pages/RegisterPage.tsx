@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router-dom';
-import { Clinic, register as registerClinic, RegisterInput, User } from '../api/auth';
+import { Clinic, Province, PROVINCE_LABELS, register as registerClinic, RegisterInput, User } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
@@ -86,6 +86,10 @@ export const RegisterPage = () => {
         <SelectField label="Clinic timezone" hint="Sets quiet hours and callback times for patient messages"
           {...register('timezone', { required: true })} error={formState.errors.timezone?.message}>
           {timezones.map((tz) => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
+        </SelectField>
+        <SelectField label="Province" hint="No callbacks are scheduled on its statutory holidays" {...register('province')} error={formState.errors.province?.message}>
+          <option value="">Not set (national holidays only)</option>
+          {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{PROVINCE_LABELS[p]}</option>)}
         </SelectField>
         <TextField label="Clinic phone (optional)" type="tel" autoComplete="tel" hint="Shown in patient messages as the number to call, and the one you call from"
           {...register('phone')} error={formState.errors.phone?.message} />

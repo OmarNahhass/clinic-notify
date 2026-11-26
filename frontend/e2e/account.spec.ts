@@ -107,6 +107,7 @@ test('admins set the clinic phone and message language patients see; staff only 
   await phone.fill('416.555.0123');
   await page.getByLabel('Reply-to email').fill('frontdesk@example.com');
   await page.getByLabel('Message language').selectOption('fr');
+  await page.getByLabel('Province').selectOption('QC');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. New messages use these details.')).toBeVisible();
   await expect(phone).toHaveValue('(416) 555-0123'); // stored once, shown the same way everywhere
@@ -118,6 +119,7 @@ test('admins set the clinic phone and message language patients see; staff only 
   await staff.getByRole('link', { name: 'Settings' }).click();
   await expect(staff.locator('main')).toContainText('(416) 555-0123');
   await expect(staff.locator('main')).toContainText('French (Français)');
+  await expect(staff.locator('main')).toContainText('Quebec');
   await expect(staff.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await staffContext.close();
 });

@@ -73,6 +73,7 @@ Creates a clinic and its first admin (the person signing up). Limited to 5 reque
   "password": "at-least-12-characters",
   "timezone": "America/Toronto",
   "ehrSystem": "epic",
+  "province": "ON",
   "phone": "(416) 555-0123"
 }
 ```
@@ -81,6 +82,7 @@ Creates a clinic and its first admin (the person signing up). Limited to 5 reque
 - `email` and `password`: that person's login. The password must be 12 to 72 characters.
 - `timezone`: an IANA name, default `America/New_York`. It sets quiet hours, callback windows and analytics hours.
 - `ehrSystem`: `epic`, `cerner` or `none` (default).
+- `province` (optional): the clinic's two-letter province or territory code (`ON`, `QC`, `BC`, ...). Callback windows never fall on its statutory holidays: Ontario's and Quebec's in full; for other provinces, or none, the five national ones (New Year's Day, Good Friday, Canada Day, Labour Day, Christmas). A holiday on a weekend also closes the next weekday.
 - `phone` (optional): the clinic's number, in any common format. It's stored as `+14165550123`, and patients see it in their messages as the number to call and the one callbacks come from.
 - Emails are stored lowercase, and each email can have one account across all clinics.
 
@@ -467,13 +469,14 @@ Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `ord
 ### PATCH /admin/clinic
 Changes what patients see in their messages.
 
-**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com", "language": "fr" }`. An empty string clears `phone` or `replyToEmail`.
+**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com", "language": "fr", "province": "QC" }`. An empty string clears `phone`, `replyToEmail` or `province`.
 
 **Response (200):** `{ "clinic": { ... } }`
 
 - **`phone`:** shown in texts ("We'll call you ... from (416) 555-0123") and emails ("call us at ..."). Any common format is accepted. Numbers that aren't phone numbers get a `422`.
 - **`replyToEmail`:** where patients' replies to the notification email go. Without it, replies go to the sending address.
 - **Sender name:** emails always show the clinic's name as the sender.
+- **`province`:** see [POST /auth/register](#post-authregister). Changing it affects new orders' callback windows, not ones already sent.
 - **`language`:** `en` (the default) or `fr`. The language of texts and emails for patients who don't have their own (see `language` on [POST /orders](#post-orders)). French texts end with "ARRET pour vous désabonner" instead of "Reply STOP to opt out".
 
 ## Staff (admins only)

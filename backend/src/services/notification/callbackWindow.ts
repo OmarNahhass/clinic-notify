@@ -1,3 +1,5 @@
+import { isHoliday, Province } from './holidays';
+
 // ============================================
 // CALLBACK WINDOW CALCULATION
 // ============================================
@@ -9,7 +11,7 @@
 //   - Windows start on a whole hour, in the CLINIC's local time
 //   - The whole window must fit inside business hours (default Mon–Fri, 9 AM – 5 PM)
 //   - Otherwise it moves to the next business morning
-// Not handled yet: public holidays (needs a per-clinic holiday calendar).
+//   - Never on a statutory holiday in the clinic's province (holidays.ts)
 
 export interface BusinessHours {
   openHour: number; // 0-23, local time
@@ -27,6 +29,7 @@ export interface CallbackWindowOptions {
   businessHours?: BusinessHours;
   windowHours?: number; // default 2
   reviewBufferMinutes?: number; // default 60
+  province?: Province | null; // whose statutory holidays to skip; none set: the national ones
 }
 
 export interface CallbackWindow {
@@ -132,7 +135,8 @@ export const calculateCallbackWindow = (
 
   if (hour > latestStartHour) nextDay(); // too late today for a full window
   else if (hour < openHour) hour = openHour; // before opening -> first thing today
-  while (!workDays.includes(weekday)) nextDay(); // weekend -> next working day
+  // Weekend or holiday -> next working day
+  while (!workDays.includes(weekday) || isHoliday(year, month, day, options.province)) nextDay();
 
   const start = localTimeToUtc(year, month, day, hour, timeZone);
   const end = localTimeToUtc(year, month, day, hour + windowHours, timeZone);
