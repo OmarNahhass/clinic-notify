@@ -49,6 +49,9 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | DELETE | `/admin/patients/{id}` | Admin login token |
 | GET | `/admin/export` | Admin login token |
 | PATCH | `/admin/clinic` | Admin login token |
+| GET | `/closures` | Login token |
+| POST | `/closures` | Admin login token |
+| DELETE | `/closures/{id}` | Admin login token |
 | GET | `/users` | Admin login token |
 | POST | `/users` | Admin login token |
 | PATCH | `/users/{id}` | Admin login token |
@@ -479,6 +482,31 @@ Changes what patients see in their messages.
 - **`callbackHours`:** when the clinic's team calls patients back, in clinic time. `openHour` (6 to 20) and `closeHour` (8 to 22) are whole hours, at least two apart; `workDays` lists days from 0 (Sunday) to 6 (Saturday). Patients are only promised two-hour windows inside these hours. New clinics start at Monday to Friday, 9 to 17. Changing them affects new orders, not messages already sent.
 - **`province`:** see [POST /auth/register](#post-authregister). Changing it affects new orders' callback windows, not ones already sent.
 - **`language`:** `en` (the default) or `fr`. The language of texts and emails for patients who don't have their own (see `language` on [POST /orders](#post-orders)). French texts end with "ARRET pour vous désabonner" instead of "Reply STOP to opt out".
+
+## Clinic closures
+
+Days the clinic is closed beyond statutory holidays (a vacation week, a renovation). Callback windows never fall on them. Dates are `YYYY-MM-DD` in the clinic's timezone, and both ends are included.
+
+### GET /closures
+Upcoming closures (not yet over), oldest first. Any signed-in staff member.
+
+```json
+{ "closures": [ { "id": "5c1e...", "startDate": "2026-12-21", "endDate": "2027-01-04", "promisedCallbacks": 2 } ] }
+```
+
+- `promisedCallbacks`: patients whose message already went out promising a call during the closure (it was added afterwards). Staff should call them to rearrange.
+
+### POST /closures
+Admins only. **Request:** `{ "startDate": "2026-12-21", "endDate": "2027-01-04" }`
+
+**Response (201):** `{ "closure": { "id", "startDate", "endDate" }, "rescheduled": 1, "alreadyPromised": 2 }`
+
+- **Rescheduled:** messages not sent yet whose window fell in the closure get a new window right away (`rescheduled` counts them).
+- **Already promised:** messages already sent can't be changed; `alreadyPromised` counts those patients.
+- **Limits:** at most 92 days per closure and 50 upcoming closures. `422` for invalid or backwards dates, `400` for a closure that's already over.
+
+### DELETE /closures/{id}
+Admins only. `204`, or `404` if it doesn't exist or belongs to another clinic. Windows already given out don't move back.
 
 ## Staff (admins only)
 

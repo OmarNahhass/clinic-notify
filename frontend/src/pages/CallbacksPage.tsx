@@ -7,6 +7,7 @@ import {
   Notification, NOTIFICATION_STATUSES, NotificationStatus,
 } from '../api/notifications';
 import { cancelOrder } from '../api/orders';
+import { describeClosure, listClosures } from '../api/closures';
 import { useSession } from '../auth/session';
 import { AddOrderDialog } from '../components/AddOrderDialog';
 import { DeletePatientDialog } from '../components/DeletePatientDialog';
@@ -169,6 +170,9 @@ export const CallbacksPage = () => {
   const [status, setStatus] = useState<NotificationStatus | ''>('');
   const [page, setPage] = useState(1);
   const [addingOrder, setAddingOrder] = useState(false);
+  // A day the clinic closed after some patients were already promised a call on it
+  const closures = useQuery({ queryKey: ['closures'], queryFn: listClosures });
+  const closure = closures.data?.find((c) => c.startDate <= day && day <= c.endDate);
 
   const filters = { ...dayRange(day, timeZone), status: status || undefined, page };
   const list = useQuery({
@@ -214,6 +218,13 @@ export const CallbacksPage = () => {
           </div>
         </div>
       </div>
+
+      {closure && (
+        <Alert tone="warning">
+          Your clinic is closed this day ({describeClosure(closure)}). Anyone listed below was told to expect a call before the
+          closure was added: call them to rearrange.
+        </Alert>
+      )}
 
       {addingOrder && (
         <AddOrderDialog timeZone={timeZone} clinicLanguage={clinic!.language} onClose={() => setAddingOrder(false)}

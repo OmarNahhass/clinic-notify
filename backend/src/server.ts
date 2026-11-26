@@ -16,6 +16,7 @@ import analyticsRoutes from './routes/analytics';
 import adminRoutes from './routes/admin';
 import userRoutes from './routes/users';
 import orderRoutes from './routes/orders';
+import closureRoutes from './routes/closures';
 
 const app: Express = express();
 
@@ -75,6 +76,7 @@ app.use('/api/v1/analytics', analyticsRoutes);
 app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/orders', orderRoutes);
+app.use('/api/v1/closures', closureRoutes);
 
 // API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
@@ -85,6 +87,7 @@ app.get('/api/v1', (req: Request, res: Response) => {
       integrations: '/api/v1/integrations',
       notifications: '/api/v1/notifications',
       orders: '/api/v1/orders',
+      closures: '/api/v1/closures',
       analytics: '/api/v1/analytics',
       admin: '/api/v1/admin',
     },

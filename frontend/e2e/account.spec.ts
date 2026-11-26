@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { API } from './support/env';
-import { emailLink, login, logSize, PASSWORD, seedClinic, seedUser } from './support/fixtures';
+import { callbackDay, emailLink, login, logSize, PASSWORD, seedClinic, seedUser, sendOrders, waitForScheduler } from './support/fixtures';
 
 test('forgot password: emailed link, token kept out of the address bar and Referer, works once', async ({ page }) => {
   const account = await seedClinic();
@@ -130,4 +130,28 @@ test('admins set the clinic phone and message language patients see; staff only 
   await expect(staff.locator('main')).toContainText('Mon–Sat, 8 AM – 12 PM');
   await expect(staff.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await staffContext.close();
+});
+
+test('admins close days; patients already promised a call then are flagged on both screens', async ({ page }) => {
+  const account = await seedClinic();
+  await sendOrders(account.apiKey, [{ orderId: 'ORD-CLOSED', patient: { id: 'E1', phone: '+14165550142' } }]);
+  await waitForScheduler(account.clinicId); // the patient has their message, with a day for the call
+  const day = await callbackDay(account);
+
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await expect(page.getByText('No upcoming closures.')).toBeVisible();
+  await page.getByLabel('First closed day').fill(day);
+  await page.getByRole('button', { name: 'Add closed days' }).click();
+  await expect(page.getByRole('status')).toContainText('1 patient was already told to expect a call during this closure');
+  await expect(page.locator('main')).toContainText('1 patient was told before this was added to expect a call then');
+
+  await page.getByRole('link', { name: 'Callbacks' }).click();
+  await page.getByLabel('Day', { exact: true }).fill(day);
+  await expect(page.getByText('Your clinic is closed this day')).toBeVisible();
+  await expect(page.locator('main ul > li', { hasText: 'ORD-CLOSED' })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: /Remove closure/ }).click();
+  await expect(page.getByText('No upcoming closures.')).toBeVisible();
 });

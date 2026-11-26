@@ -9,6 +9,7 @@ import { PatientRow, NotificationChannel, toPatientInsert } from '../../models/P
 import { TestOrderRow, toTestOrderInsert } from '../../models/TestOrder';
 import { DeliveryChannel, toNotificationInsert } from '../../models/Notification';
 import { calculateCallbackWindow } from '../notification/callbackWindow';
+import { closedChecker, upcomingClosures } from '../closures';
 import { EhrEvent, OrderPlacedEvent, OrderResultedEvent, OrderCancelledEvent } from './adapter';
 
 // ============================================
@@ -160,6 +161,7 @@ const handleOrderPlaced = async (
   const window = calculateCallbackWindow(order.expected_ready_at, clinic.timezone, {
     province: clinic.province,
     businessHours: callbackHoursOf(clinic),
+    isClosed: closedChecker(await upcomingClosures(clinic.id, trx)),
   });
   const [notification] = await trx('notifications')
     .insert(

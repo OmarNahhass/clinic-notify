@@ -6,6 +6,7 @@ import { DAY_NAMES, describeCallbackHours, hourLabel, WEEK_ORDER } from '../util
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
+import { ClosedDays } from '../components/ClosedDays';
 import { Alert, Button, SelectField, TextField } from '../components/ui';
 
 const EHR_LABELS = { epic: 'Epic', cerner: 'Cerner / Oracle Health', none: 'None yet' };
@@ -286,6 +287,9 @@ export const SettingsPage = () => {
           <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />
         </dl>
         {isAdmin && <ClinicDetails />}
+      </Section>
+      <Section title="Closed days">
+        <ClosedDays />
       </Section>
       {isAdmin && (
         <Section title="EHR API key">

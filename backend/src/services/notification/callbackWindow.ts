@@ -11,7 +11,7 @@ import { isHoliday, Province } from './holidays';
 //   - Windows start on a whole hour, in the CLINIC's local time
 //   - The whole window must fit inside business hours (default Mon–Fri, 9 AM – 5 PM)
 //   - Otherwise it moves to the next business morning
-//   - Never on a statutory holiday in the clinic's province (holidays.ts)
+//   - Never on a statutory holiday in the clinic's province (holidays.ts), or a day the clinic closed (closures.ts)
 
 export interface BusinessHours {
   openHour: number; // 0-23, local time
@@ -30,6 +30,7 @@ export interface CallbackWindowOptions {
   windowHours?: number; // default 2
   reviewBufferMinutes?: number; // default 60
   province?: Province | null; // whose statutory holidays to skip; none set: the national ones
+  isClosed?: (isoDate: string) => boolean; // the clinic's own closed days, 'YYYY-MM-DD' in clinic time
 }
 
 export interface CallbackWindow {
@@ -135,8 +136,13 @@ export const calculateCallbackWindow = (
 
   if (hour > latestStartHour) nextDay(); // too late today for a full window
   else if (hour < openHour) hour = openHour; // before opening -> first thing today
-  // Weekend or holiday -> next working day
-  while (!workDays.includes(weekday) || isHoliday(year, month, day, options.province)) nextDay();
+  // Weekend, holiday or closed -> next working day. Closures are at most a few months long, so a year is plenty;
+  // the limit only guards against an endless loop.
+  const isoDay = () => `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  for (let tries = 0; !workDays.includes(weekday) || isHoliday(year, month, day, options.province) || options.isClosed?.(isoDay()); tries++) {
+    if (tries > 366) throw new Error('No open day for a callback within a year');
+    nextDay();
+  }
 
   const start = localTimeToUtc(year, month, day, hour, timeZone);
   const end = localTimeToUtc(year, month, day, hour + windowHours, timeZone);
