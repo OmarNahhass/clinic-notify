@@ -94,7 +94,8 @@ describe('clinic contact details', () => {
     expect(body.clinic).toMatchObject({ name: 'Maple Clinic', phone: '+14165550123', replyToEmail: 'frontdesk@example.com' });
 
     const audit = await db('audit_trail').where({ clinic_id: clinicId, resource: 'clinic', action: 'update' }).orderBy('id', 'desc').first();
-    expect(audit.new_value).toEqual({ clinic_name: 'Maple Clinic', clinic_phone: '+14165550123', reply_to_email: 'frontdesk@example.com', language: 'en', province: null });
+    expect(audit.new_value).toEqual({ clinic_name: 'Maple Clinic', clinic_phone: '+14165550123', reply_to_email: 'frontdesk@example.com', language: 'en', province: null,
+      callback_hours: { openHour: 9, closeHour: 17, workDays: [1, 2, 3, 4, 5] } });
   });
 
   it('an empty value clears a field', async () => {

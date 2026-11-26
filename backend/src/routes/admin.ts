@@ -6,7 +6,7 @@ import { wipePatient } from '../services/retention';
 import { buildClinicExport } from '../services/dataExport';
 import { optionalPhoneRule } from '../services/phone';
 import { PROVINCES } from '../services/notification/holidays';
-import { ClinicRow, toClinic } from '../models/Clinic';
+import { callbackHoursOf, ClinicRow, toClinic } from '../models/Clinic';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
 
@@ -16,7 +16,7 @@ import { asyncHandler, NotFoundError, ValidationError } from '../middleware/erro
 //   GET    /audit-logs        this clinic's HIPAA audit trail (filters + pagination)
 //   DELETE /patients/:id      delete a patient's contact info and stop all messages to them
 //   GET    /export            everything the clinic has here, as CSV files in a ZIP (no patient contact info)
-//   PATCH  /clinic            the clinic's name, phone, reply-to email, message language and province (holidays)
+//   PATCH  /clinic            the clinic's name, phone, reply-to email, message language, province (holidays) and callback hours
 //
 // Dashboard admins only (JWT + admin role): never something an EHR integration or regular staff do.
 
@@ -191,7 +191,23 @@ const clinicSchema = Joi.object({
   replyToEmail: Joi.string().trim().lowercase().email().max(255).allow('', null),
   language: Joi.string().valid('en', 'fr'),
   province: Joi.string().valid(...PROVINCES, '').allow(null),
+  // When the team makes callbacks; there must be room for one two-hour window
+  callbackHours: Joi.object({
+    openHour: Joi.number().integer().min(6).max(20).required(),
+    closeHour: Joi.number().integer().min(8).max(22).required()
+      .greater(Joi.ref('openHour', { adjust: (open: number) => open + 1 }))
+      .messages({ 'number.greater': 'Leave at least two hours between the first and last callback time' }),
+    workDays: Joi.array().items(Joi.number().integer().min(0).max(6)).min(1).unique().required()
+      .messages({ 'array.min': 'Pick at least one day' }),
+  }),
 }).min(1).prefs({ abortEarly: false });
+
+// What the audit records about a clinic's settings (clinic_ prefixes: redact() hides any field named plainly
+// "name", "phone" or "email", assuming a patient's)
+const auditedSettings = (row: ClinicRow) => ({
+  clinic_name: row.name, clinic_phone: row.phone, reply_to_email: row.reply_to_email, language: row.language,
+  province: row.province, callback_hours: callbackHoursOf(row),
+});
 
 router.patch(
   '/clinic',
@@ -207,14 +223,17 @@ router.patch(
     if (value.replyToEmail !== undefined) changes.reply_to_email = value.replyToEmail || null;
     if (value.language !== undefined) changes.language = value.language;
     if (value.province !== undefined) changes.province = value.province || null;
+    if (value.callbackHours !== undefined) {
+      changes.callback_open_hour = value.callbackHours.openHour;
+      changes.callback_close_hour = value.callbackHours.closeHour;
+      changes.callback_days = value.callbackHours.workDays;
+    }
 
     const updated = await db.transaction(async (trx) => {
       const before = await trx<ClinicRow>('clinics').where({ id: req.auth!.clinicId }).forUpdate().first();
       const [saved] = await trx<ClinicRow>('clinics').where({ id: req.auth!.clinicId }).update(changes).returning('*');
-      // clinic_ prefixes: redact() hides any field named plainly "name", "phone" or "email", assuming a patient's
       await auditRequest(req, { action: 'update', resource: 'clinic', resourceId: saved.id,
-        oldValue: { clinic_name: before!.name, clinic_phone: before!.phone, reply_to_email: before!.reply_to_email, language: before!.language, province: before!.province },
-        newValue: { clinic_name: saved.name, clinic_phone: saved.phone, reply_to_email: saved.reply_to_email, language: saved.language, province: saved.province } }, trx);
+        oldValue: auditedSettings(before!), newValue: auditedSettings(saved) }, trx);
       return saved;
     });
 

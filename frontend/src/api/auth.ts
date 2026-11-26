@@ -13,6 +13,13 @@ export const PROVINCE_LABELS = {
 } as const;
 export type Province = keyof typeof PROVINCE_LABELS;
 
+// When the clinic's team makes callbacks: whole hours in clinic time, days 0 = Sunday ... 6 = Saturday
+export interface CallbackHours {
+  openHour: number;
+  closeHour: number;
+  workDays: number[];
+}
+
 export interface Clinic {
   id: string;
   name: string;
@@ -24,6 +31,7 @@ export interface Clinic {
   replyToEmail: string | null;
   language: Language; // patient messages, unless a patient has their own
   province: Province | null;
+  callbackHours: CallbackHours;
   createdAt: string;
   updatedAt: string;
 }

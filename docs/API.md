@@ -469,13 +469,14 @@ Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `ord
 ### PATCH /admin/clinic
 Changes what patients see in their messages.
 
-**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com", "language": "fr", "province": "QC" }`. An empty string clears `phone`, `replyToEmail` or `province`.
+**Request:** any of `{ "name": "...", "phone": "(416) 555-0123", "replyToEmail": "frontdesk@clinic.com", "language": "fr", "province": "QC", "callbackHours": { "openHour": 8, "closeHour": 12, "workDays": [1, 2, 3, 4, 5, 6] } }`. An empty string clears `phone`, `replyToEmail` or `province`.
 
 **Response (200):** `{ "clinic": { ... } }`
 
 - **`phone`:** shown in texts ("We'll call you ... from (416) 555-0123") and emails ("call us at ..."). Any common format is accepted. Numbers that aren't phone numbers get a `422`.
 - **`replyToEmail`:** where patients' replies to the notification email go. Without it, replies go to the sending address.
 - **Sender name:** emails always show the clinic's name as the sender.
+- **`callbackHours`:** when the clinic's team calls patients back, in clinic time. `openHour` (6 to 20) and `closeHour` (8 to 22) are whole hours, at least two apart; `workDays` lists days from 0 (Sunday) to 6 (Saturday). Patients are only promised two-hour windows inside these hours. New clinics start at Monday to Friday, 9 to 17. Changing them affects new orders, not messages already sent.
 - **`province`:** see [POST /auth/register](#post-authregister). Changing it affects new orders' callback windows, not ones already sent.
 - **`language`:** `en` (the default) or `fr`. The language of texts and emails for patients who don't have their own (see `language` on [POST /orders](#post-orders)). French texts end with "ARRET pour vous désabonner" instead of "Reply STOP to opt out".
 

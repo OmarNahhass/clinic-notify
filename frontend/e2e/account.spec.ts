@@ -108,6 +108,13 @@ test('admins set the clinic phone and message language patients see; staff only 
   await page.getByLabel('Reply-to email').fill('frontdesk@example.com');
   await page.getByLabel('Message language').selectOption('fr');
   await page.getByLabel('Province').selectOption('QC');
+  // Callback hours: a two-hour window has to fit
+  await page.getByLabel('From').selectOption('8');
+  await page.getByLabel('Until').selectOption('9');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Leave at least two hours between the first and last callback time')).toBeVisible();
+  await page.getByLabel('Until').selectOption('12');
+  await page.getByRole('checkbox', { name: 'Sat' }).check();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved. New messages use these details.')).toBeVisible();
   await expect(phone).toHaveValue('(416) 555-0123'); // stored once, shown the same way everywhere
@@ -120,6 +127,7 @@ test('admins set the clinic phone and message language patients see; staff only 
   await expect(staff.locator('main')).toContainText('(416) 555-0123');
   await expect(staff.locator('main')).toContainText('French (Français)');
   await expect(staff.locator('main')).toContainText('Quebec');
+  await expect(staff.locator('main')).toContainText('Mon–Sat, 8 AM – 12 PM');
   await expect(staff.getByRole('button', { name: 'Save' })).toHaveCount(0);
   await staffContext.close();
 });

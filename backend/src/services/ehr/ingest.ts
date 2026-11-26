@@ -4,7 +4,7 @@ import { encrypt, hashIdentifier } from '../crypto';
 import { recordAudit, ActorType } from '../audit';
 import { logInfo } from '../../config/logger';
 import { NotFoundError } from '../../middleware/errorHandler';
-import { ClinicRow } from '../../models/Clinic';
+import { callbackHoursOf, ClinicRow } from '../../models/Clinic';
 import { PatientRow, NotificationChannel, toPatientInsert } from '../../models/Patient';
 import { TestOrderRow, toTestOrderInsert } from '../../models/TestOrder';
 import { DeliveryChannel, toNotificationInsert } from '../../models/Notification';
@@ -157,7 +157,10 @@ const handleOrderPlaced = async (
     return { ...base, outcome: 'skipped_no_contact', testOrderId: order.id };
   }
 
-  const window = calculateCallbackWindow(order.expected_ready_at, clinic.timezone, { province: clinic.province });
+  const window = calculateCallbackWindow(order.expected_ready_at, clinic.timezone, {
+    province: clinic.province,
+    businessHours: callbackHoursOf(clinic),
+  });
   const [notification] = await trx('notifications')
     .insert(
       toNotificationInsert({

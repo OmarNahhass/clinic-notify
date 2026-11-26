@@ -1,7 +1,8 @@
 import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { downloadExport, updateClinic } from '../api/admin';
-import { changePassword, Language, LANGUAGE_LABELS, Province, PROVINCE_LABELS, replaceApiKey } from '../api/auth';
+import { changePassword, Clinic, Language, LANGUAGE_LABELS, Province, PROVINCE_LABELS, replaceApiKey } from '../api/auth';
+import { DAY_NAMES, describeCallbackHours, hourLabel, WEEK_ORDER } from '../utils/callbackHours';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
@@ -71,22 +72,54 @@ const formatPhone = (e164: string) => {
 };
 
 // What patients see: the clinic's name, the number to call (and that calls come from), and where email replies go
+interface ClinicForm {
+  name: string;
+  phone: string;
+  replyToEmail: string;
+  language: Language;
+  province: Province | '';
+  openHour: string;
+  closeHour: string;
+  workDays: string[];
+}
+
+const toForm = (c: Clinic): ClinicForm => ({
+  name: c.name,
+  phone: c.phone ? formatPhone(c.phone) : '',
+  replyToEmail: c.replyToEmail ?? '',
+  language: c.language,
+  province: c.province ?? '',
+  openHour: String(c.callbackHours.openHour),
+  closeHour: String(c.callbackHours.closeHour),
+  workDays: c.callbackHours.workDays.map(String),
+});
+
+const FIELD_OF: Record<string, keyof ClinicForm> = {
+  'callbackHours.openHour': 'openHour', 'callbackHours.closeHour': 'closeHour', 'callbackHours.workDays': 'workDays',
+};
+
 const ClinicDetails = () => {
   const { clinic, updateClinic: setClinic } = useSession();
-  const { register, handleSubmit, formState, setError, reset } = useForm({
-    defaultValues: { name: clinic!.name, phone: clinic!.phone ? formatPhone(clinic!.phone) : '', replyToEmail: clinic!.replyToEmail ?? '', language: clinic!.language, province: (clinic!.province ?? '') as Province | '' },
-  });
+  const { register, handleSubmit, formState, setError, reset } = useForm<ClinicForm>({ defaultValues: toForm(clinic!) });
   const [saved, setSaved] = useState(false);
 
-  const onSubmit = handleSubmit(async (values) => {
+  const onSubmit = handleSubmit(async ({ openHour, closeHour, workDays, ...details }) => {
     setSaved(false);
     try {
-      const updated = await updateClinic(values);
+      const updated = await updateClinic({
+        ...details,
+        callbackHours: { openHour: Number(openHour), closeHour: Number(closeHour), workDays: workDays.map(Number) },
+      });
       setClinic(updated);
-      reset({ name: updated.name, phone: updated.phone ? formatPhone(updated.phone) : '', replyToEmail: updated.replyToEmail ?? '', language: updated.language, province: (updated.province ?? '') as Province | '' });
+      reset(toForm(updated));
       setSaved(true);
     } catch (err) {
-      toApiError(err).fields.forEach((f) => setError(f.field as 'name' | 'phone' | 'replyToEmail', { message: f.message.replace(/^\w+ /, '') }));
+      // "phone must be a phone number" -> "must be a phone number" (the field name is already the label)
+      toApiError(err).fields.forEach((f) => {
+        const name = f.field.split('.').pop()!;
+        const message = f.message.startsWith(`${name} `) ? f.message.slice(name.length + 1) : f.message;
+        setError(FIELD_OF[f.field] ?? (f.field as keyof ClinicForm), { message });
+      });
     }
   });
 
@@ -108,6 +141,32 @@ const ClinicDetails = () => {
         <option value="">Not set (national holidays only)</option>
         {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{PROVINCE_LABELS[p]}</option>)}
       </SelectField>
+
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-medium text-slate-700">Callback hours</legend>
+        <p className="text-xs text-slate-500">When your team calls patients back. Patients get a two-hour window inside these hours.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <SelectField label="From" {...register('openHour')} error={formState.errors.openHour?.message}>
+            {Array.from({ length: 15 }, (_, i) => i + 6).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+          </SelectField>
+          <SelectField label="Until" {...register('closeHour')} error={formState.errors.closeHour?.message}>
+            {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+          </SelectField>
+        </div>
+        <div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Callback days">
+            {WEEK_ORDER.map((d) => (
+              <label key={d} className="flex items-center gap-1.5 text-sm text-slate-700">
+                <input type="checkbox" value={d} className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                  {...register('workDays', { validate: (v) => v.length > 0 || 'Pick at least one day' })} />
+                {DAY_NAMES[d]}
+              </label>
+            ))}
+          </div>
+          {formState.errors.workDays && <p className="mt-1 text-xs text-red-700">{formState.errors.workDays.message}</p>}
+        </div>
+      </fieldset>
+
       <Button type="submit" disabled={formState.isSubmitting || !formState.isDirty}>{formState.isSubmitting ? 'Saving…' : 'Save'}</Button>
     </form>
   );
@@ -221,6 +280,7 @@ export const SettingsPage = () => {
           {!isAdmin && <Fact label="Phone" value={clinic!.phone ? formatPhone(clinic!.phone) : 'Not set'} />}
           {!isAdmin && <Fact label="Message language" value={LANGUAGE_LABELS[clinic!.language]} />}
           {!isAdmin && <Fact label="Province" value={clinic!.province ? PROVINCE_LABELS[clinic!.province] : 'Not set'} />}
+          {!isAdmin && <Fact label="Callback hours" value={describeCallbackHours(clinic!.callbackHours)} />}
           <Fact label="Contact email" value={clinic!.email} />
           <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
           <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />

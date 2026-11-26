@@ -21,6 +21,9 @@ export interface ClinicRow {
   reply_to_email: string | null; // where patients' email replies go
   language: Language; // default for patient messages; a patient can have their own
   province: Province | null; // decides which statutory holidays have no callbacks
+  callback_open_hour: number; // when the team makes callbacks, clinic time (whole hours)
+  callback_close_hour: number;
+  callback_days: number[]; // 0 = Sunday ... 6 = Saturday
   created_at: Date;
   updated_at: Date;
 }
@@ -37,9 +40,23 @@ export interface Clinic {
   replyToEmail: string | null;
   language: Language;
   province: Province | null;
+  callbackHours: CallbackHours;
   createdAt: Date;
   updatedAt: Date;
 }
+
+// When the clinic's team makes callbacks; patients are only promised calls inside these
+export interface CallbackHours {
+  openHour: number;
+  closeHour: number;
+  workDays: number[];
+}
+
+export const callbackHoursOf = (row: Pick<ClinicRow, 'callback_open_hour' | 'callback_close_hour' | 'callback_days'>): CallbackHours => ({
+  openHour: row.callback_open_hour,
+  closeHour: row.callback_close_hour,
+  workDays: [...row.callback_days].sort((a, b) => a - b),
+});
 
 export const toClinic = (row: ClinicRow): Clinic => ({
   id: row.id,
@@ -52,6 +69,7 @@ export const toClinic = (row: ClinicRow): Clinic => ({
   replyToEmail: row.reply_to_email,
   language: row.language,
   province: row.province,
+  callbackHours: callbackHoursOf(row),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
