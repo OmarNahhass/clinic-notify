@@ -84,7 +84,7 @@ test('admins download all clinic data as a ZIP', async ({ page }) => {
 
   const file = await fs.promises.readFile(await download.path());
   expect(file.subarray(0, 2).toString()).toBe('PK'); // a ZIP archive
-  for (const name of ['README.txt', 'orders.csv', 'notifications.csv', 'calls.csv', 'staff.csv', 'audit_log.csv']) {
+  for (const name of ['README.txt', 'orders.csv', 'notifications.csv', 'calls.csv', 'staff.csv', 'audit_log.csv', 'clinic_settings.csv', 'closed_days.csv']) {
     expect(file.includes(Buffer.from(name))).toBe(true); // entry names are stored uncompressed
   }
 });

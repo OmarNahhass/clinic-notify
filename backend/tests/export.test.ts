@@ -115,10 +115,10 @@ describe('GET /api/v1/admin/export', () => {
     expect(res.headers.get('cache-control')).toBe('no-store');
 
     const files = readZip(body);
-    expect(Object.keys(files).sort()).toEqual(['README.txt', 'audit_log.csv', 'calls.csv', 'notifications.csv', 'orders.csv', 'staff.csv']);
+    expect(Object.keys(files).sort()).toEqual(['README.txt', 'audit_log.csv', 'calls.csv', 'clinic_settings.csv', 'closed_days.csv', 'notifications.csv', 'orders.csv', 'staff.csv']);
     expect(files['README.txt']).toContain('Maple Clinic');
 
-    expect(records(files['orders.csv'])).toEqual([expect.objectContaining({ order_number: 'ORD-77', test_type: 'Lipid Panel', status: 'ordered', patient_deleted: 'false' })]);
+    expect(records(files['orders.csv'])).toEqual([expect.objectContaining({ order_number: 'ORD-77', source: 'ehr', test_type: 'Lipid Panel', status: 'ordered', patient_deleted: 'false' })]);
     expect(records(files['notifications.csv'])).toEqual([expect.objectContaining({ order_number: 'ORD-77', status: 'delivered', channels: 'sms email' })]);
     expect(records(files['calls.csv'])).toEqual([{ order_number: 'ORD-77', call_time: '2026-10-20T15:00:00.000Z', outcome: 'reached', logged_at: expect.any(String) }]);
     expect(records(files['staff.csv']).map((u) => [u.name, u.role, u.status])).toEqual([['Dana Admin', 'admin', 'active'], ['Sam Nurse', 'staff', 'active']]);
@@ -126,6 +126,29 @@ describe('GET /api/v1/admin/export', () => {
     const everything = Object.values(files).join('\n');
     expect(everything).not.toMatch(/Jane|Doe|jane@|0142|test-hash/); // no contact info, no EHR patient id hash
     expect(everything).not.toContain('OTHER-1'); // nothing from another clinic
+  });
+
+  it('includes the clinic\'s settings and every closure, past ones too, with dates exactly as entered', async () => {
+    await db('clinics').where({ id: clinicId }).update({
+      phone: '+14165550100', province: 'QC', language: 'fr', callback_open_hour: 8, callback_close_hour: 12, callback_days: [1, 3, 6],
+    });
+    await db('clinic_closures').insert([
+      { clinic_id: clinicId, start_date: '2030-04-01', end_date: '2030-04-05' },
+      { clinic_id: clinicId, start_date: '2020-12-24', end_date: '2020-12-24' }, // long over: still part of the record
+    ]);
+    const other = await createClinic();
+    await db('clinic_closures').insert({ clinic_id: other.id, start_date: '2030-07-01', end_date: '2030-07-02' });
+
+    const files = readZip((await download()).body);
+    const settings = Object.fromEntries(records(files['clinic_settings.csv']).map((r) => [r.setting, r.value]));
+    expect(settings).toMatchObject({
+      // The leading ' keeps spreadsheets from reading "+1416..." as a formula; Excel and Sheets don't show it
+      name: 'Maple Clinic', phone: "'+14165550100", province: 'QC', message_language: 'fr',
+      callback_days: 'Mon Wed Sat', callback_from: '08:00', callback_until: '12:00',
+    });
+    expect(records(files['closed_days.csv']).map((c) => [c.first_day, c.last_day])).toEqual([
+      ['2020-12-24', '2020-12-24'], ['2030-04-01', '2030-04-05'], // and not the other clinic's
+    ]);
   });
 
   it('exports the audit trail with people named, and records the export itself', async () => {

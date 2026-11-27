@@ -2,6 +2,7 @@ import { db } from './database';
 import { toCsv } from './csv';
 import { createZip } from './zip';
 import { userStatus } from '../models/User';
+import { callbackHoursOf, ClinicRow } from '../models/Clinic';
 
 // ============================================
 // CLINIC DATA EXPORT
@@ -22,13 +23,15 @@ Exported:  ${exportedAt.toISOString()} (UTC)
 Every time is in UTC (ISO 8601). Your clinic's timezone is ${timezone}.
 Each file opens in Excel, Google Sheets or Numbers.
 
-orders.csv         Lab orders received from your EHR: order number, test, dates and status.
-                   "patient_ref" groups orders that belong to the same patient.
+orders.csv         Lab orders: order number, test, dates and status. "source" says whether it came from
+                   your EHR or was added by hand; "patient_ref" groups orders of the same patient.
 notifications.csv  The text/email sent for each order: status, channels, when it was sent and delivered,
                    the callback window it promised, and why it failed if it did.
 calls.csv          Callback outcomes your staff logged, by order number.
 staff.csv          Everyone with a login, their role and status.
 audit_log.csv      Your audit trail: who read or changed what, and when.
+clinic_settings.csv  Your clinic's settings: name, phone, province, message language, callback hours...
+closed_days.csv    Days you closed the clinic (first and last day, inclusive, in your timezone).
 
 Not included, by design (only the minimum needed):
 - Patient names, phone numbers and emails, and raw EHR patient ids. Look patients up in your EHR by order number.
@@ -39,12 +42,12 @@ their orders remain with patient_deleted = true.
 `;
 
 export const buildClinicExport = async (clinicId: string, exportedAt = new Date()) => {
-  const clinic = await db('clinics').where({ id: clinicId }).first('name', 'timezone');
+  const clinic = await db<ClinicRow>('clinics').where({ id: clinicId }).first() as ClinicRow;
 
-  const [orders, notifications, calls, staff, audit] = await Promise.all([
+  const [orders, notifications, calls, staff, audit, closures] = await Promise.all([
     db('tests_ordered as t').join('patients as p', 'p.id', 't.patient_id').where('t.clinic_id', clinicId)
       .orderBy('t.ordered_at').orderBy('t.id')
-      .select('t.ehr_order_id', 't.test_type', 't.ordered_at', 't.turnaround_hours', 't.expected_ready_at', 't.status',
+      .select('t.ehr_order_id', 't.source', 't.test_type', 't.ordered_at', 't.turnaround_hours', 't.expected_ready_at', 't.status',
         't.resulted_at', 't.patient_id', 'p.deleted_at as patient_deleted_at'),
     db('notifications as n').join('tests_ordered as t', 't.id', 'n.test_id').where('n.clinic_id', clinicId)
       .orderBy('n.created_at').orderBy('n.id')
@@ -60,15 +63,20 @@ export const buildClinicExport = async (clinicId: string, exportedAt = new Date(
       .orderBy('a.occurred_at').orderBy('a.id')
       .select('a.occurred_at', 'a.actor_type', 'a.actor_id', 'u.name as actor_name', 'a.action', 'a.resource', 'a.resource_id',
         'a.ip_address', 'a.old_value', 'a.new_value'),
+    // Dates as text: a date column read as a JS Date would shift by the server's UTC offset
+    db('clinic_closures').where({ clinic_id: clinicId }).orderBy('start_date')
+      .select(db.raw("to_char(start_date, 'YYYY-MM-DD') AS first_day"), db.raw("to_char(end_date, 'YYYY-MM-DD') AS last_day"), 'created_at'),
   ]);
+  const hours = callbackHoursOf(clinic);
+  const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
   const files = [
     { name: 'README.txt', data: README(clinic.name, exportedAt, clinic.timezone) },
     {
       name: 'orders.csv',
       data: toCsv(
-        ['order_number', 'test_type', 'ordered_at', 'turnaround_hours', 'expected_ready_at', 'status', 'resulted_at', 'patient_ref', 'patient_deleted'],
-        orders.map((o) => [o.ehr_order_id, o.test_type, o.ordered_at, o.turnaround_hours, o.expected_ready_at, o.status, o.resulted_at,
+        ['order_number', 'source', 'test_type', 'ordered_at', 'turnaround_hours', 'expected_ready_at', 'status', 'resulted_at', 'patient_ref', 'patient_deleted'],
+        orders.map((o) => [o.ehr_order_id, o.source, o.test_type, o.ordered_at, o.turnaround_hours, o.expected_ready_at, o.status, o.resulted_at,
           o.patient_id, !!o.patient_deleted_at]),
       ),
     },
@@ -96,10 +104,31 @@ export const buildClinicExport = async (clinicId: string, exportedAt = new Date(
         audit.map((a) => [a.occurred_at, a.actor_type, a.actor_name ?? a.actor_id, a.action, a.resource, a.resource_id, a.ip_address,
           a.old_value, a.new_value])),
     },
+    {
+      name: 'clinic_settings.csv',
+      data: toCsv(['setting', 'value'], [
+        ['name', clinic.name],
+        ['contact_email', clinic.email],
+        ['phone', clinic.phone],
+        ['reply_to_email', clinic.reply_to_email],
+        ['timezone', clinic.timezone],
+        ['province', clinic.province],
+        ['message_language', clinic.language],
+        ['callback_days', hours.workDays.map((d) => DAYS[d]).join(' ')],
+        ['callback_from', `${String(hours.openHour).padStart(2, '0')}:00`],
+        ['callback_until', `${String(hours.closeHour).padStart(2, '0')}:00`],
+        ['ehr_system', clinic.ehr_system],
+        ['created_at', clinic.created_at],
+      ]),
+    },
+    {
+      name: 'closed_days.csv',
+      data: toCsv(['first_day', 'last_day', 'added_at'], closures.map((c) => [c.first_day, c.last_day, c.created_at])),
+    },
   ];
 
   return {
     zip: createZip(files, exportedAt),
-    counts: { orders: orders.length, notifications: notifications.length, calls: calls.length, staff: staff.length, audit: audit.length },
+    counts: { orders: orders.length, notifications: notifications.length, calls: calls.length, staff: staff.length, audit: audit.length, closures: closures.length },
   };
 };

@@ -355,7 +355,7 @@ We contain it, tell you at the first reasonable opportunity, and help with the n
 
 **Q: Can patients ask for their information?**
 Patients ask your clinic, which handles the request. Admins can download all of the clinic's Clinic Notify data at any time
-(Settings → Export your data): orders, messages, logged calls, staff and the audit log, as CSV files. The export leaves out
+(Settings → Export your data): orders, messages, logged calls, staff, the audit log, the clinic's settings and closed days, as CSV files. The export leaves out
 patient names and contact details, which the clinic already holds in its EMR.
 
 **Q: Do you sell or share patient information?**

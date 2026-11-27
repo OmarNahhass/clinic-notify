@@ -462,11 +462,11 @@ Patient ids come from the `patient.id` field of a notification.
 ---
 
 ### GET /admin/export
-Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `orders.csv`, `notifications.csv`, `calls.csv`, `staff.csv`, `audit_log.csv` and a `README.txt` describing them.
+Downloads everything the clinic has in Clinic Notify as a ZIP of CSV files: `orders.csv`, `notifications.csv`, `calls.csv`, `staff.csv`, `audit_log.csv`, `clinic_settings.csv`, `closed_days.csv` and a `README.txt` describing them.
 
 - **Response:** `200`, `Content-Type: application/zip`, with a file name like `clinic-notify-export-2026-11-20.zip` in `Content-Disposition`. It's never cached.
 - **What's left out:** patient names, phone numbers, emails and raw EHR patient ids (minimum necessary). Rows link to patients by EHR order number.
-- **The files:** times are in UTC. The CSVs open in Excel, and cells that could run as spreadsheet formulas are neutralised.
+- **The files:** times are in UTC; closed days are dates in the clinic's timezone. The CSVs open in Excel, and cells that could run as spreadsheet formulas are neutralised.
 - **Audited:** each export is recorded as an `export` action.
 
 ### PATCH /admin/clinic
