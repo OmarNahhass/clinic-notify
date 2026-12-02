@@ -13,7 +13,7 @@ interface EnvConfig {
   NODE_ENV: 'development' | 'production' | 'test';
   PORT: number;
   LOG_LEVEL: string;
-  PUBLIC_BASE_URL: string; // where providers (Twilio) can reach us, e.g. https://api.clinicnotify.com
+  PUBLIC_BASE_URL: string; // where providers (Twilio) can reach us, e.g. https://api.clinicnotify.ca
 
   // Database
   DATABASE_URL: string;
@@ -142,7 +142,7 @@ const getEnv = (): EnvConfig => {
     TWILIO_PHONE_NUMBER: process.env.TWILIO_PHONE_NUMBER || '',
 
     SENDGRID_API_KEY: process.env.SENDGRID_API_KEY || '',
-    SENDGRID_FROM_EMAIL: process.env.SENDGRID_FROM_EMAIL || 'noreply@clinicnotify.com',
+    SENDGRID_FROM_EMAIL: process.env.SENDGRID_FROM_EMAIL || '',
 
     EPIC_CLIENT_ID: process.env.EPIC_CLIENT_ID || '',
     EPIC_CLIENT_SECRET: process.env.EPIC_CLIENT_SECRET || '',

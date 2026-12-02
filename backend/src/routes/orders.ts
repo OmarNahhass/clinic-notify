@@ -79,6 +79,7 @@ router.post(
         testType: input.testType,
         orderedAt: new Date(),
         expectedTurnaroundHours: input.turnaroundDays * 24,
+        contactConsent: true, // required by the schema
         patient: {
           ehrPatientId,
           name: input.patientName || undefined,

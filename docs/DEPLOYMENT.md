@@ -35,7 +35,7 @@ The API **refuses to start in production** if any of these are missing, or if a 
 | `ENCRYPTION_KEY` | 32 random bytes, base64. **Losing it means losing every patient's contact info**, so back it up separately from the database. Changing it makes existing data unreadable (there is no key rotation yet). |
 | `PUBLIC_BASE_URL` | The API's public `https://` address. Twilio calls back here. |
 | `APP_URL` | The dashboard's `https://` address. Password reset links point here. |
-| `CORS_ORIGIN` | The dashboard's origin, exactly (e.g. `https://app.clinicnotify.com`). |
+| `CORS_ORIGIN` | The dashboard's origin, exactly (e.g. `https://app.clinicnotify.ca`). |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER` | SMS sending, and verifying Twilio's webhooks. |
 | `SENDGRID_API_KEY`, `SENDGRID_FROM_EMAIL` | Email sending (patient messages and password reset). |
 

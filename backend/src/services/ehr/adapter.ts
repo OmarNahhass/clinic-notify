@@ -29,6 +29,7 @@ export interface OrderPlacedEvent {
   testCode?: string; // LOINC / local code, used later to predict turnaround
   orderedAt: Date;
   expectedTurnaroundHours?: number; // if the EHR provides one; otherwise we estimate
+  contactConsent?: boolean; // staff confirmed the patient agreed to be contacted (orders added by hand)
   patient: EhrPatientContact;
 }
 

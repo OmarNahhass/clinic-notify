@@ -8,6 +8,8 @@ test('forgot password: emailed link, token kept out of the address bar and Refer
 
   await page.goto('/login');
   await page.getByRole('link', { name: 'Forgot password?' }).click();
+  // The login page has an "Email" field too: don't fill that one while the page is still changing
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
   await page.getByLabel('Email').fill(account.admin.email);
   const since = logSize();
   await page.getByRole('button', { name: 'Send reset link' }).click();

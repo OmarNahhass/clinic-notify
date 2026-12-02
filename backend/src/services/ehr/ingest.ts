@@ -127,6 +127,8 @@ const handleOrderPlaced = async (
     if (contact.phone) changes.phone_encrypted = encrypt(contact.phone);
     if (contact.email) changes.email_encrypted = encrypt(contact.email);
     if (contact.language) changes.language = contact.language;
+    // Added by hand: staff just confirmed consent for exactly the contact details they typed, so use those
+    if (actor.actorType === 'user') changes.preferred_channel = preferredChannelFor(contact.phone, contact.email);
     if (Object.keys(changes).length > 0) {
       [patient] = await trx<PatientRow>('patients').where({ id: patient.id }).update(changes).returning('*');
       await audit({ ...auditBase, action: 'update', resource: 'patient', resourceId: patient.id,
@@ -150,7 +152,11 @@ const handleOrderPlaced = async (
     )
     .returning('*');
   await audit({ ...auditBase, action: 'create', resource: 'test_order', resourceId: order.id,
-    newValue: { test_type: order.test_type, expected_ready_at: order.expected_ready_at } });
+    newValue: {
+      test_type: order.test_type,
+      expected_ready_at: order.expected_ready_at,
+      ...(event.contactConsent && { contact_consent: 'confirmed_by_staff' }), // who and when: this audit record's actor and time
+    } });
 
   // ---- Notification ----
   const channels = channelsFor(patient);

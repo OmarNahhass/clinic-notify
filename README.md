@@ -1,29 +1,55 @@
 # Clinic Notify
 
-**Tells patients when to expect the call about their lab results.** When a lab test is ordered, Clinic Notify texts or emails the patient the day results should be ready and the window when the clinic will call. Fewer "are my results in yet?" calls, and staff get a callback list with outcomes tracked.
+[![CI](https://github.com/OmarNahhass/clinic-notify/actions/workflows/ci.yml/badge.svg)](https://github.com/OmarNahhass/clinic-notify/actions/workflows/ci.yml)
+
+**Tells patients when to expect the call about their lab results.** When a lab test is ordered, Clinic Notify texts or emails the patient the day results should be ready and the window when the clinic will call. Staff get a callback list with outcomes tracked.
+
+> **Status:** a working prototype that runs on fictional data. It has not handled real patients. Email has been tested end to end through SendGrid; the Twilio SMS code is covered by tests but hasn't sent a real text yet. See [docs/PRIVACY.md](docs/PRIVACY.md) for what's left before real use.
+
+![The callbacks list: one row per patient to call, with masked phone numbers](docs/images/callbacks.png)
+
+| Adding an order by hand | Analytics |
+|---|---|
+| ![The Add order form](docs/images/add-order.png) | ![Delivery and callback charts](docs/images/analytics.png) |
+
+## Try it in five minutes
+
+Needs Node.js 18+ and Docker. No accounts or API keys: the demo fills its own database with a fictional clinic, and messages go to the log.
+
+```bash
+docker compose up -d postgres
+cd backend && npm install && npm run demo      # terminal 1
+cd frontend && npm install && npm run dev      # terminal 2
+```
+
+Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notify`. [More about the demo](#demo)
 
 ## How it works
 
-1. **Order comes in.** The clinic's EHR sends the lab order to Clinic Notify (Epic FHIR adapter today; a mock adapter for development).
-2. **Callback window.** We estimate when results will be ready and pick a callback window in the clinic's timezone.
-3. **Patient is told.** One SMS and/or email with the clinic name, the day results are expected and the callback window. It **never names the test**, and never contains results.
+1. **Order comes in.** Front-desk staff type it into the dashboard, or an EHR sends it to a webhook (an Epic FHIR adapter, not yet tested against Epic's sandbox, and a mock for development).
+2. **Callback window.** We estimate when results will be ready and pick a two-hour window inside the clinic's callback hours, skipping weekends, statutory holidays and the clinic's closed days.
+3. **Patient is told.** One SMS and/or email, in English or French, with the clinic name, the day results are expected and the callback window. It **never names the test**, and never contains results.
 4. **Staff call.** The dashboard lists each day's callbacks with masked phone numbers; staff log the outcome (reached, voicemail, ...).
 
 ## Features
 
-- **Patient messages:** SMS (Twilio) and email (SendGrid), held during quiet hours (9 PM to 8 AM clinic time), retried on temporary failures, delivery receipts from Twilio. Patients who reply STOP are never texted again.
-- **Dashboard:**
-  - **Callbacks:** each day's callbacks, with call logging
-  - **Analytics:** delivery and callback rates
-  - **Audit log:** who read or changed what, and when
-  - **Settings:** change the password, replace the API key
-  - **Patient deletion**
+- **Patient messages:** SMS (Twilio) and email (SendGrid), held during quiet hours (9 PM to 8 AM clinic time), retried on temporary failures, with delivery receipts from Twilio. Patients who reply STOP (or ARRET) aren't texted again unless they opt back in.
+- **Scheduling:** per-clinic callback hours, closed days, and statutory holidays computed from their rules (Ontario and Quebec in full, national holidays elsewhere).
+- **Dashboard:** callbacks, orders added by hand, analytics, staff accounts with admin and staff roles, audit log, clinic settings, data export.
 - **EHR integration:** a webhook per EHR system, authenticated with the clinic's API key. See [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md).
-- **Privacy safeguards** (Canadian law: see [docs/PRIVACY.md](docs/PRIVACY.md)):
+- **Privacy safeguards** (see [docs/PRIVACY.md](docs/PRIVACY.md)):
   - **Encryption:** contact info is encrypted in the application (AES-256-GCM).
-  - **Audit trail:** every read and change of patient data is recorded, and records can't be changed or deleted.
+  - **Audit trail:** reads and changes of patient data are recorded; a database trigger blocks updating or deleting records.
   - **Retention:** contact info is purged after 90 days without activity.
   - **Minimum necessary:** we never receive or store test results.
+
+## Engineering highlights
+
+- **Safe concurrent sending:** the scheduler claims due messages with `FOR UPDATE SKIP LOCKED`, so several servers can run without sending a message twice.
+- **Idempotent ingestion:** replayed EHR messages change nothing; each event commits in one transaction with its audit records.
+- **Searchable without being readable:** identifiers are matched by keyed HMAC, while contact details are encrypted with a fresh IV each time.
+- **Cost-aware SMS:** French accents outside GSM-7 are folded, so texts with normal-length clinic names stay in one 160-character segment.
+- **Tested against real services:** about 290 backend tests run on a real Postgres, and 20 Playwright tests drive the real dashboard and API, all on every push.
 
 ## Tech stack
 
@@ -45,10 +71,10 @@ backend/
     database/            Knex config and migrations
     middleware/          Authentication, error handling
     models/              Row shapes and conversions (Clinic, Patient, TestOrder, Notification)
-    routes/              auth, integrations, notifications, callLogs, analytics, admin, webhooks
+    routes/              auth, users, orders, closures, integrations, notifications, callLogs, analytics, admin, webhooks
     services/
       ehr/               Adapter interface, Epic FHIR adapter, mock adapter, ingest pipeline
-      notification/      Scheduler, message text, Twilio/SendGrid senders, callback windows
+      notification/      Scheduler, message text, Twilio/SendGrid senders, callback windows, holidays
       audit.ts           audit trail (append-only)
       crypto.ts          Encryption and keyed hashing
       retention.ts       90-day purge
@@ -62,6 +88,7 @@ frontend/
     api/                 API client and typed calls
     auth/                Session, idle logout
   Dockerfile, nginx.conf.template
+landing/                 Static landing page (English and French)
 docs/                    API.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md
 docker-compose.yml               Postgres for local development
 docker-compose.prod-local.yml    Production images, run locally before a release
@@ -91,7 +118,7 @@ Needs Node.js 18+ (22 recommended) and Docker Desktop. No Twilio or SendGrid acc
    npm run dev
    ```
 4. **Create an account** at http://localhost:3000/register and keep the API key it shows.
-5. **Send a test order** as if from an EHR. Orders only arrive this way; there is no manual entry.
+5. **Add an order** with the "Add order" button, or send one as if from an EHR:
    ```bash
    curl -X POST http://localhost:5000/api/v1/integrations/mock/webhook \
      -H 'Content-Type: application/json' -H 'X-API-Key: cn_live_...' \

@@ -64,6 +64,23 @@ describe('manual orders', () => {
     expect(audit).toMatchObject({ actor_type: 'user', actor_id: staff.id });
   });
 
+  it('keeps a record of who confirmed the patient\'s consent', async () => {
+    const staff = await createUser(clinicId);
+    const { body } = await add(valid, authHeader(staff.id));
+    const audit = await db('audit_trail').where({ resource: 'test_order', resource_id: body.order.id, action: 'create' }).first();
+    expect(audit).toMatchObject({ actor_id: staff.id, new_value: { contact_consent: 'confirmed_by_staff' } });
+  });
+
+  it('a repeat patient is contacted the ways staff entered this time', async () => {
+    const channelsOf = async (input: Record<string, unknown>) => {
+      const { body } = await add({ ...valid, chartNumber: 'C-2002', ...input });
+      return (await db('notifications').where({ id: body.notification.id }).first()).channels;
+    };
+    expect(await channelsOf({})).toEqual(['sms']);
+    expect(await channelsOf({ email: 'jane@example.com' })).toEqual(['sms', 'email']);
+    expect(await channelsOf({ phone: '', email: 'jane@example.com' })).toEqual(['email']);
+  });
+
   it('shows up on the callbacks list as a manual order', async () => {
     const { body } = await add();
     const res = await fetch(`${notifications.base}?page=1`, { headers: authHeader(clinicId) });

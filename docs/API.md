@@ -221,10 +221,10 @@ For clinics without an EHR connection. Staff type in the order, and it goes thro
 - `testType` (required, up to 100 characters): shown to staff only, never to the patient.
 - `turnaroundDays` (required, 1 to 60): when the result should be back, counted from now.
 - `phone`, `email`: at least one is required. The phone can be in any common format; it's stored as E.164.
-- `chartNumber` (optional): the patient's chart number in the clinic's EMR. Orders with the same chart number belong to the same patient, and their contact details are refreshed. It's stored only as a hash. Without one, each order creates a new patient.
+- `chartNumber` (optional): the patient's chart number in the clinic's EMR. Orders with the same chart number belong to the same patient, their contact details are refreshed, and they're contacted the ways entered on the newest order. It's stored only as a hash. Without one, each order creates a new patient.
 - `patientName` (optional): stored encrypted, never shown in the dashboard or the messages.
 - `language` (optional): `en` or `fr`, the patient's language for messages. Empty or missing means the clinic's language.
-- `patientConsented` (required, must be `true`): staff confirm the patient agreed to be contacted.
+- `patientConsented` (required, must be `true`): staff confirm the patient agreed to be contacted. Who confirmed it, and when, is kept in the audit log (`contact_consent`).
 
 **Response (201):**
 ```json
