@@ -184,4 +184,4 @@ For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médical
 
 ## License
 
-MIT
+No license is granted. You are welcome to read the code; all rights are reserved.
