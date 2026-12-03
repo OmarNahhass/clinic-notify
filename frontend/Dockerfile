@@ -12,6 +12,7 @@ RUN npm ci
 COPY . .
 ARG VITE_API_URL
 ARG VITE_IDLE_TIMEOUT_MINUTES=15
+ARG VITE_DEMO_MODE=false
 RUN test -n "$VITE_API_URL" || (echo "Set --build-arg VITE_API_URL=https://<api host>/api/v1" && exit 1)
 RUN npm run build
 

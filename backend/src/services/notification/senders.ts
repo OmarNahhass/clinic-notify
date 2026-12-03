@@ -139,7 +139,7 @@ export const getSmsSender = (): SmsSender => {
   if (smsSender) return smsSender;
   if (env.TWILIO_ACCOUNT_SID && env.TWILIO_AUTH_TOKEN && env.TWILIO_PHONE_NUMBER) {
     smsSender = createTwilioSender();
-  } else if (env.NODE_ENV === 'production') {
+  } else if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
     throw new Error('Twilio is not configured (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_PHONE_NUMBER)');
   } else {
     smsSender = consoleSmsSender;
@@ -151,7 +151,7 @@ export const getEmailSender = (): EmailSender => {
   if (emailSender) return emailSender;
   if (env.SENDGRID_API_KEY && env.SENDGRID_FROM_EMAIL) {
     emailSender = createSendGridSender();
-  } else if (env.NODE_ENV === 'production') {
+  } else if (env.NODE_ENV === 'production' && !env.DEMO_MODE) {
     throw new Error('SendGrid is not configured (SENDGRID_API_KEY, SENDGRID_FROM_EMAIL)');
   } else {
     emailSender = consoleEmailSender;

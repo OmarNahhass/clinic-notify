@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useSession } from '../auth/session';
 import { Button } from './ui';
+import { IS_DEMO } from '../api/demo';
 
 // Shell for signed-in pages
 const NAV = [
@@ -15,6 +16,11 @@ export const Layout = () => {
   const { clinic, user, isAdmin, signOut } = useSession();
   return (
     <div className="min-h-screen">
+      {IS_DEMO && (
+        <div role="note" className="bg-amber-100 px-4 py-2 text-center text-sm text-amber-950">
+          Demo: everything here is fictional, nothing is really sent, and your copy is deleted after 24 hours.
+        </div>
+      )}
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
           <span className="font-semibold text-teal-800">Clinic Notify</span>

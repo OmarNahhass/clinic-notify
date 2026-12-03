@@ -14,6 +14,8 @@ interface EnvConfig {
   PORT: number;
   LOG_LEVEL: string;
   PUBLIC_BASE_URL: string; // where providers (Twilio) can reach us, e.g. https://api.clinicnotify.ca
+  // The public demo: every visitor gets their own fake clinic (routes/demo.ts), and nothing is ever really sent
+  DEMO_MODE: boolean;
 
   // Database
   DATABASE_URL: string;
@@ -118,6 +120,7 @@ const getEnv = (): EnvConfig => {
   return {
     NODE_ENV: (process.env.NODE_ENV as 'development' | 'production' | 'test') || 'development',
     PORT: parseInt(process.env.PORT || '5000', 10),
+    DEMO_MODE: process.env.DEMO_MODE === 'true',
     LOG_LEVEL: process.env.LOG_LEVEL || 'info',
     // Empty in local development: Twilio can't reach localhost, so delivery receipts are skipped
     PUBLIC_BASE_URL: (process.env.PUBLIC_BASE_URL || '').replace(/\/+$/, ''),
@@ -172,18 +175,23 @@ const getEnv = (): EnvConfig => {
 export const env = getEnv();
 
 // Validation on module load
+// The demo must never send a real text or email, whatever else is configured
+const PROVIDER_VARS = ['TWILIO_ACCOUNT_SID', 'TWILIO_AUTH_TOKEN', 'TWILIO_PHONE_NUMBER', 'SENDGRID_API_KEY', 'SENDGRID_FROM_EMAIL'];
+if (env.DEMO_MODE) {
+  const configured = PROVIDER_VARS.filter((name) => process.env[name]);
+  if (configured.length > 0) {
+    throw new Error(`❌ DEMO_MODE refuses to start with SMS/email providers configured: ${configured.join(', ')}`);
+  }
+}
+
 if (process.env.NODE_ENV === 'production') {
   const criticalVars = [
     'JWT_SECRET',
     'ENCRYPTION_KEY',
     'DATABASE_URL',
-    // Every provider setting: with any one missing the server would start, then fail every notification
-    'TWILIO_ACCOUNT_SID',
-    'TWILIO_AUTH_TOKEN',
-    'TWILIO_PHONE_NUMBER',
-    'SENDGRID_API_KEY',
-    'SENDGRID_FROM_EMAIL',
-    'PUBLIC_BASE_URL',
+    // Every provider setting: with any one missing the server would start, then fail every notification.
+    // The demo has none on purpose (above), and no Twilio callbacks to receive.
+    ...(env.DEMO_MODE ? [] : [...PROVIDER_VARS, 'PUBLIC_BASE_URL']),
     'APP_URL',
     'CORS_ORIGIN',
   ];
@@ -206,7 +214,7 @@ if (process.env.NODE_ENV === 'production') {
   if (env.ENCRYPTION_ALGORITHM !== 'aes-256-gcm') {
     weak.push('ENCRYPTION_ALGORITHM (only aes-256-gcm is supported)');
   }
-  if (!env.PUBLIC_BASE_URL.startsWith('https://')) {
+  if (!env.DEMO_MODE && !env.PUBLIC_BASE_URL.startsWith('https://')) {
     weak.push('PUBLIC_BASE_URL (must start with https://)');
   }
   // Password reset links carry a secret token; it must never travel over plain http

@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { login } from '../api/auth';
 import { toApiError } from '../api/client';
+import { IS_DEMO, startDemo } from '../api/demo';
 import { IDLE_TIMEOUT_MINUTES, useSession } from '../auth/session';
 import { Alert, AuthCard, Button, TextField } from '../components/ui';
 
@@ -23,6 +24,20 @@ export const LoginPage = () => {
   const location = useLocation();
   const { register, handleSubmit, formState } = useForm<Form>();
   const [error, setError] = useState<string | null>(null);
+  const [startingDemo, setStartingDemo] = useState<'en' | 'fr' | null>(null);
+
+  const tryDemo = async (language: 'en' | 'fr') => {
+    setError(null);
+    setStartingDemo(language);
+    try {
+      const { token, clinic, user } = await startDemo(language);
+      signIn(token, clinic, user);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(toApiError(err).message);
+      setStartingDemo(null);
+    }
+  };
 
   const onSubmit = handleSubmit(async ({ email, password }) => {
     setError(null);
@@ -41,8 +56,25 @@ export const LoginPage = () => {
   const logoutMessage = lastLogoutReason ? LOGOUT_MESSAGES[lastLogoutReason] : null;
 
   return (
-    <AuthCard title="Log in" footer={<>New clinic? <Link to="/register" className="font-medium text-teal-800 hover:underline">Create an account</Link></>}>
-      <form onSubmit={onSubmit} className="space-y-4" noValidate>
+    <AuthCard title={IS_DEMO ? 'Try Clinic Notify' : 'Log in'}
+      footer={IS_DEMO ? null : <>New clinic? <Link to="/register" className="font-medium text-teal-800 hover:underline">Create an account</Link></>}>
+      {IS_DEMO && (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-600">
+            Open your own copy of a fictional clinic, with two weeks of lab orders, messages and calls. Change anything you like:
+            nobody else sees your copy, it's deleted after 24 hours, and no real text or email is ever sent.
+          </p>
+          {error && <Alert>{error}</Alert>}
+          <Button className="w-full" disabled={!!startingDemo} onClick={() => tryDemo('en')}>
+            {startingDemo === 'en' ? 'Setting up your clinic…' : 'Try the demo'}
+          </Button>
+          <Button variant="secondary" className="w-full" disabled={!!startingDemo} onClick={() => tryDemo('fr')}>
+            {startingDemo === 'fr' ? 'Préparation de votre clinique…' : 'Essayer la clinique en français'}
+          </Button>
+        </div>
+      )}
+      {/* Demo copies have random passwords nobody sees: closing the tab ends that copy's session */}
+      {!IS_DEMO && <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {logoutMessage && !error && <Alert tone="info">{logoutMessage}</Alert>}
         {error && <Alert>{error}</Alert>}
         <TextField label="Email" type="email" autoComplete="username" autoFocus
@@ -55,7 +87,7 @@ export const LoginPage = () => {
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
           {formState.isSubmitting ? 'Logging in…' : 'Log in'}
         </Button>
-      </form>
+      </form>}
     </AuthCard>
   );
 };

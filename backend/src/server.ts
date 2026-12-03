@@ -17,6 +17,7 @@ import adminRoutes from './routes/admin';
 import userRoutes from './routes/users';
 import orderRoutes from './routes/orders';
 import closureRoutes from './routes/closures';
+import demoRoutes, { demoGuard, startDemoCleanup } from './routes/demo';
 
 const app: Express = express();
 
@@ -67,6 +68,9 @@ app.get('/health', asyncHandler(async (req: Request, res: Response) => {
   });
 }));
 
+// The public demo turns a few routes off (see routes/demo.ts); without DEMO_MODE this does nothing
+app.use(demoGuard);
+app.use('/api/v1/demo', demoRoutes);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/integrations', integrationRoutes);
 app.use('/api/v1/notifications', notificationRoutes);
@@ -119,12 +123,15 @@ if (env.NODE_ENV !== 'test') {
   const stopScheduler = startScheduler(env.SCHEDULER_INTERVAL_SECONDS * 1000);
   // Wipes patient contact info after 90 days without activity (docs/PRIVACY.md)
   const stopRetentionJob = startRetentionJob();
+  // The public demo's per-visitor copies are deleted once they expire
+  const stopDemoCleanup = env.DEMO_MODE ? startDemoCleanup() : () => {};
 
   // Graceful shutdown: stop scheduling new sends, stop accepting connections, let in-flight requests finish
   const shutdown = (signal: string) => {
     logInfo(`${signal} received: closing HTTP server`);
     stopScheduler();
     stopRetentionJob();
+    stopDemoCleanup();
     server.close(async (err) => {
       if (err) {
         logError('Error during server shutdown', err);

@@ -51,6 +51,17 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 - **Cost-aware SMS:** French accents outside GSM-7 are folded, so texts with normal-length clinic names stay in one 160-character segment.
 - **Tested against real services:** about 290 backend tests run on a real Postgres, and 20 Playwright tests drive the real dashboard and API, all on every push.
 
+### Benchmark
+
+`cd backend && npm run bench` measures order intake and sending on its own scratch database (nothing is really sent). On a Windows laptop with Postgres in Docker, sending 1,000 messages per run:
+
+| Scheduler workers | Messages per second | Sent twice |
+|---|---|---|
+| 1 | about 100 | 0 |
+| 4 in parallel | about 230 to 270 | 0 |
+
+Four workers send roughly 2.3 to 2.4 times as fast as one, and across 4,000 messages none was sent twice. Rates depend on the machine; the ratio and the zero are the point. Options: `--orders 500 --workers 8 --rounds 1`.
+
 ## Tech stack
 
 | Part | Built with |
@@ -181,6 +192,7 @@ For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médical
 - [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md): EHR message formats, and what data we refuse to read
 - [docs/PRIVACY.md](docs/PRIVACY.md): Canadian privacy law (PHIPA, Quebec Law 25, PIPEDA), what we store, encryption, audit trail, retention and deletion
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): building, configuring and releasing to production
+- [docs/DEMO.md](docs/DEMO.md): the public demo, where each visitor gets their own fictional clinic, and how to put it online
 
 ## License
 
