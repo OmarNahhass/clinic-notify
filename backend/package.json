@@ -16,7 +16,8 @@
     "demo": "ts-node --transpile-only scripts/demo.ts --serve",
     "demo:seed": "ts-node --transpile-only scripts/demo.ts",
     "demo:fr": "ts-node --transpile-only scripts/demo.ts --serve --french",
-    "try:message": "ts-node --transpile-only scripts/try-message.ts"
+    "try:message": "ts-node --transpile-only scripts/try-message.ts",
+    "bench": "ts-node --transpile-only scripts/bench.ts"
   },
   "dependencies": {
     "@sendgrid/mail": "^8.1.6",

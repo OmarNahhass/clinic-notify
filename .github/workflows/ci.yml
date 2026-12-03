@@ -49,7 +49,7 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit -p .
       # The demo script lives outside src/, so the line above doesn't check it
-      - run: npx tsc --noEmit --esModuleInterop --skipLibCheck --strict --target ES2020 --module commonjs --moduleResolution node scripts/demo.ts scripts/try-message.ts
+      - run: npx tsc --noEmit --esModuleInterop --skipLibCheck --strict --target ES2020 --module commonjs --moduleResolution node scripts/demo.ts scripts/try-message.ts scripts/bench.ts
       - run: npm test
 
   frontend:
