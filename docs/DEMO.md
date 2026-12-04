@@ -36,7 +36,7 @@ Three free pieces: a Postgres database, the API, and the dashboard. The steps be
 ### 2. API (Render)
 1. New → **Web Service** → connect the GitHub repo.
 2. **Root directory:** `backend`. **Runtime:** Docker (it uses `backend/Dockerfile`).
-3. **Docker command:** `sh -c "npm run migrate:prod && node dist/server.js"`, which brings the database up to date on every start.
+3. **Docker command:** `npm run start:migrate`, which brings the database up to date, then starts the server. (Use this exact single command: Render keeps quote marks, so a `sh -c "..."` command fails.)
 4. **Environment variables:**
 
    | Name | Value |
