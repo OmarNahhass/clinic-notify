@@ -58,3 +58,6 @@ secrets.json
 frontend/e2e/.output/
 frontend/playwright-report/
 frontend/test-results/
+
+# Cloudflare Wrangler local state
+.wrangler/

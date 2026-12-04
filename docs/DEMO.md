@@ -27,7 +27,7 @@ Open http://localhost:3000 and click "Try the demo".
 
 ## Put it online
 
-Three free pieces: a Postgres database, the API, and the dashboard. The steps below use **Neon** (database), **Render** (API) and **Cloudflare Pages** (dashboard). Free plans change often, so check each one's current limits. On Render's free plan the API goes to sleep when nobody uses it, so the first visit after a quiet spell can take about a minute.
+Three free pieces: a Postgres database, the API, and the dashboard. The steps below use **Neon** (database), **Render** (API) and **Cloudflare Workers** (dashboard). Free plans change often, so check each one's current limits. On Render's free plan the API goes to sleep when nobody uses it, so the first visit after a quiet spell can take about a minute.
 
 ### 1. Database (Neon)
 1. Create a project at neon.tech, in a Canadian or US-East region.
@@ -46,23 +46,27 @@ Three free pieces: a Postgres database, the API, and the dashboard. The steps be
    | `DATABASE_URL` | the Neon connection string |
    | `JWT_SECRET` | `node -e "console.log(require('crypto').randomBytes(48).toString('base64'))"` |
    | `ENCRYPTION_KEY` | `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
-   | `APP_URL` | the dashboard's address from step 3, e.g. `https://clinic-notify-demo.pages.dev` |
+   | `APP_URL` | the dashboard's address from step 3, e.g. `https://clinic-notify-demo.<you>.workers.dev` |
    | `CORS_ORIGIN` | the same address |
 
    Leave every `TWILIO_*` and `SENDGRID_*` setting out.
 5. Deploy, then open `https://<your-api>.onrender.com/health`. It should say `"status":"ok"`.
 
-### 3. Dashboard (Cloudflare Pages)
-1. Workers & Pages → Create → Pages → connect the GitHub repo.
-2. **Root directory:** `frontend`. **Build command:** `npm ci && npm run build`. **Output directory:** `dist`.
-3. **Environment variables:**
+### 3. Dashboard (Cloudflare Workers)
+Cloudflare now sets up new projects as Workers. `frontend/wrangler.jsonc` makes the Worker serve the built dashboard.
+
+1. Workers & Pages → Create application → From Git repository → GitHub → pick **clinic-notify** (not an archive or other repo).
+2. **Project name:** `clinic-notify-demo`. **Root directory** (under advanced settings): `frontend`.
+3. **Build command:** `npm run build`. **Deploy command:** `npx wrangler deploy`.
+4. **Build variables** (these are compiled into the dashboard, so they must be *build* variables):
 
    | Name | Value |
    |---|---|
    | `VITE_API_URL` | `https://<your-api>.onrender.com/api/v1` |
    | `VITE_DEMO_MODE` | `true` |
    | `VITE_IDLE_TIMEOUT_MINUTES` | `60` (visitors shouldn't be logged out while exploring) |
+   | `NODE_VERSION` | `22` |
 
-4. Deploy. If `APP_URL` and `CORS_ORIGIN` in step 2 don't match the address Cloudflare gave you, fix them in Render and redeploy the API.
+5. Deploy. The address ends in `.workers.dev`. Set `APP_URL` and `CORS_ORIGIN` on Render to exactly that address (no trailing slash), and let Render redeploy.
 
 Then open the dashboard address and click "Try the demo". That address is the **Live** link for your resume and README.

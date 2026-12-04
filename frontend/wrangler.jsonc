@@ -1,0 +1,11 @@
+// Cloudflare Workers settings for the public demo's dashboard (docs/DEMO.md).
+// Serves the built dashboard (dist/) as static files. Any address that isn't a file, like /settings,
+// gets index.html, so the dashboard's own routing works when someone opens a link or reloads a page.
+{
+  "name": "clinic-notify-demo",
+  "compatibility_date": "2025-06-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}
