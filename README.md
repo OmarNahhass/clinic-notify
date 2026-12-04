@@ -4,6 +4,8 @@
 
 **Tells patients when to expect the call about their lab results.** When a lab test is ordered, Clinic Notify texts or emails the patient the day results should be ready and the window when the clinic will call. Staff get a callback list with outcomes tracked.
 
+**[Try the live demo](https://clinic-notify-demo.omarnahhas.workers.dev)**: your own copy of a fictional clinic, in English or French, deleted after 24 hours. The free server sleeps when idle, so the first visit can take about a minute.
+
 > **Status:** a working prototype that runs on fictional data. It has not handled real patients. Email has been tested end to end through SendGrid; the Twilio SMS code is covered by tests but hasn't sent a real text yet. See [docs/PRIVACY.md](docs/PRIVACY.md) for what's left before real use.
 
 ![The callbacks list: one row per patient to call, with masked phone numbers](docs/images/callbacks.png)
