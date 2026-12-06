@@ -74,7 +74,12 @@ export const WaitlistPage = () => {
     queryKey: ['waitlist', 'list', filters],
     queryFn: () => listEntries(filters),
     enabled: !!serviceId,
-    placeholderData: keepPreviousData,
+    // Keep the old rows on screen only while paging the same list; another tab's rows would mislead
+    placeholderData: (previous, previousQuery) => {
+      const before = previousQuery?.queryKey[2] as typeof filters | undefined;
+      return before && before.serviceId === filters.serviceId && before.status === filters.status && before.priority === filters.priority
+        ? keepPreviousData(previous) : undefined;
+    },
   });
 
   const chooseService = (id: string) => {

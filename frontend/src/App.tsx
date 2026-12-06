@@ -10,6 +10,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
+import { StatusPage } from './pages/StatusPage';
 import { WaitlistPage } from './pages/WaitlistPage';
 
 // The charting library is large, so it only loads for the page that uses it
@@ -47,6 +48,8 @@ export const App = () => (
       {/* Work signed in or out: a link can be opened in a tab that is still logged in */}
       <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
+      {/* A patient's private waiting-list page: no login, the link is the credential */}
+      <Route path="/status/:token" element={<StatusPage />} />
       <Route element={<RequireSession><Layout /></RequireSession>}>
         <Route index element={<CallbacksPage />} />
         <Route path="waitlist" element={<WaitlistPage />} />

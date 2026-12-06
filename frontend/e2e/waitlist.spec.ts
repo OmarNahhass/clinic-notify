@@ -80,3 +80,62 @@ test('staff work the list but can\'t change the services', async ({ page }) => {
   await expect(page.getByText('Ask a clinic admin to add the services patients wait for.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Services' })).toHaveCount(0);
 });
+
+test('patients follow their place through their private link, in English or French, without logging in', async ({ page, browser }) => {
+  const account = await seedClinic();
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Waiting list' }).click();
+  await page.getByRole('button', { name: 'Add a service' }).click();
+  const services = page.getByRole('dialog', { name: 'Waiting list services' });
+  await services.getByLabel('Name').last().fill('Cardiology: first visit');
+  await services.getByLabel('Patients per week').last().fill('3');
+  await services.getByRole('button', { name: 'Add service' }).click();
+  await expect(services.getByLabel('Name').first()).toHaveValue('Cardiology: first visit');
+  await services.getByRole('button', { name: 'Close' }).click();
+
+  const added = await addReferral(page, 'D', '(514) 555-0142');
+  const link = await added.getByLabel('Private status link').inputValue();
+  await added.getByRole('button', { name: 'Done' }).click();
+
+  // The patient, on their own phone: no session at all
+  const patientContext = await browser.newContext({ viewport: { width: 375, height: 800 }, locale: 'en-CA' });
+  const patient = await patientContext.newPage();
+  await patient.goto(link);
+  await expect(patient.getByRole('heading', { name: 'Your place on the waiting list' })).toBeVisible();
+  await expect(patient.locator('main')).toContainText('You are #1 of 1');
+  await expect(patient.locator('main')).toContainText('Cardiology: first visit');
+  await expect(patient.locator('main')).toContainText('Estimated wait');
+  await expect(patient.locator('main')).toContainText('The provincial target for priority D is 3 months');
+  expect(await patient.locator('body').innerText()).not.toMatch(/0142|555/);
+
+  await patient.getByRole('button', { name: 'Yes, I still need it' }).click();
+  await expect(patient.getByText('Thank you. The clinic knows you still need it.')).toBeVisible();
+
+  // A more urgent patient arrives: the page says so
+  const urgent = await addReferral(page, 'B', '(514) 555-0177');
+  await urgent.getByRole('button', { name: 'Done' }).click();
+  await patient.reload();
+  await expect(patient.locator('main')).toContainText('1 more urgent patient is also waiting. They are seen first.');
+
+  await patient.getByRole('button', { name: 'Français' }).click();
+  await expect(patient.getByRole('heading', { name: 'Votre place sur la liste d\'attente' })).toBeVisible();
+  await expect(patient.locator('main')).toContainText('Vous êtes 1er sur 1');
+  await expect(patient.locator('html')).toHaveAttribute('lang', 'fr');
+  await patient.getByRole('button', { name: 'English' }).click();
+
+  await patient.getByRole('button', { name: 'I no longer need it' }).click();
+  await patient.getByRole('button', { name: 'Yes, take me off the list' }).click();
+  await expect(patient.getByText('You\'re no longer on this waiting list')).toBeVisible();
+  await expect(patient.locator('main')).toContainText('You left the waiting list.');
+  await noSidewaysScroll(patient);
+
+  // Staff see them leave
+  await page.getByRole('tab', { name: 'Removed' }).click();
+  await expect(page.locator('main ul > li')).toHaveCount(1);
+  await expect(page.locator('main ul > li')).toContainText('Removed: Patient left the list');
+
+  // A wrong link explains itself instead of failing silently
+  await patient.goto(link.replace(/[A-Za-z0-9_-]{32}$/, 'x'.repeat(32)));
+  await expect(patient.getByText('This link doesn\'t work')).toBeVisible();
+  await patientContext.close();
+});
