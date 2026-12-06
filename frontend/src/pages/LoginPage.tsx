@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { login } from '../api/auth';
 import { toApiError } from '../api/client';
-import { IS_DEMO, startDemo } from '../api/demo';
+import { IS_DEMO, SLOW_START_HINT_MS, startDemo, wakeDemoServer } from '../api/demo';
 import { IDLE_TIMEOUT_MINUTES, useSession } from '../auth/session';
 import { Alert, AuthCard, Button, TextField } from '../components/ui';
 
@@ -25,6 +25,19 @@ export const LoginPage = () => {
   const { register, handleSubmit, formState } = useForm<Form>();
   const [error, setError] = useState<string | null>(null);
   const [startingDemo, setStartingDemo] = useState<'en' | 'fr' | null>(null);
+  const [slowStart, setSlowStart] = useState(false);
+
+  // Wake the demo's sleeping server while the visitor reads the page
+  useEffect(() => {
+    if (IS_DEMO) wakeDemoServer();
+  }, []);
+
+  // If the clinic takes a while, say why instead of leaving a spinner
+  useEffect(() => {
+    if (!startingDemo) return setSlowStart(false);
+    const timer = window.setTimeout(() => setSlowStart(true), SLOW_START_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [startingDemo]);
 
   const tryDemo = async (language: 'en' | 'fr') => {
     setError(null);
@@ -65,6 +78,11 @@ export const LoginPage = () => {
             nobody else sees your copy, it's deleted after 24 hours, and no real text or email is ever sent.
           </p>
           {error && <Alert>{error}</Alert>}
+          {slowStart && (
+            <Alert tone="info">
+              Waking up the demo server. It runs on free hosting that sleeps when nobody's using it, so this can take up to a minute.
+            </Alert>
+          )}
           <Button className="w-full" disabled={!!startingDemo} onClick={() => tryDemo('en')}>
             {startingDemo === 'en' ? 'Setting up your clinic…' : 'Try the demo'}
           </Button>

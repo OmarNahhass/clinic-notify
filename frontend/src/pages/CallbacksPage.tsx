@@ -181,6 +181,15 @@ export const CallbacksPage = () => {
     placeholderData: keepPreviousData, // keep the old rows on screen while paging instead of flashing empty
   });
 
+  // An empty day (a weekend, a holiday): find the next day that has callbacks, so nobody hunts day by day
+  const isEmpty = !!list.data && list.data.items.length === 0 && !status;
+  const upcoming = useQuery({
+    queryKey: ['notifications', 'next-day', day],
+    queryFn: () => listNotifications({ from: dayRange(addDays(day, 1), timeZone).from, to: dayRange(addDays(day, 366), timeZone).from, page: 1 }),
+    enabled: isEmpty,
+  });
+  const nextDay = upcoming.data?.items[0] ? todayIn(timeZone, new Date(upcoming.data.items[0].callbackWindow.start)) : null;
+
   const changeDay = (next: string) => {
     setDay(next);
     setPage(1);
@@ -239,7 +248,12 @@ export const CallbacksPage = () => {
 
       {list.data && list.data.items.length === 0 && (
         <div className="rounded-lg bg-white p-8 text-center text-sm text-slate-600 ring-1 ring-slate-200">
-          No callbacks {status ? 'with this status ' : ''}on this day.
+          <p>No callbacks {status ? 'with this status ' : ''}on this day.</p>
+          {isEmpty && nextDay && (
+            <Button variant="secondary" className="mt-3" onClick={() => changeDay(nextDay)}>
+              Go to the next callbacks: {formatDayLabel(nextDay)}
+            </Button>
+          )}
         </div>
       )}
 
