@@ -12,6 +12,7 @@ import { maskEmail, maskPhone, toPatientInsert } from '../models/Patient';
 import { optionalPhoneRule } from '../services/phone';
 import { daysWaiting, overTarget, PRIORITIES, Priority, TARGET_DAYS } from '../services/waitlist/estimate';
 import { hashStatusToken, newStatusToken, queueState, refreshService } from '../services/waitlist/queue';
+import { queueWaitlistMessage } from '../services/waitlist/messages';
 
 // ============================================
 // WAITING LIST: STAFF ROUTES  (mounted at /api/v1/waitlist; docs/WAITLIST.md)
@@ -27,6 +28,7 @@ import { hashStatusToken, newStatusToken, queueState, refreshService } from '../
 //   POST   /:id/seen             the patient was seen
 //   POST   /:id/remove           take off the list (with a reason code)
 //   POST   /:id/link             a new private link (the old one stops working)
+// Adding, booking and new links also text/email the patient (services/waitlist/messages.ts).
 // Every change recomputes the service's queue, so other patients' positions and estimates stay current.
 
 const router = Router();
@@ -216,13 +218,14 @@ router.post('/', asyncHandler(async (req: Request, res: Response) => {
     const token = newStatusToken();
     const [entry] = await trx('waitlist_entries').insert({
       clinic_id: clinicId, service_id: service.id, patient_id: patient.id, priority: value.priority, referred_at: value.referredAt,
-      referring_provider: value.referringProvider || null, status_token_hash: hashStatusToken(token), last_confirmed_at: new Date(),
+      referring_provider: value.referringProvider || null, status_token_hash: hashStatusToken(token), status_token_encrypted: encrypt(token), last_confirmed_at: new Date(),
     }).returning('*');
     await trx('waitlist_events').insert({ entry_id: entry.id, clinic_id: clinicId, type: 'joined', occurred_at: entry.created_at,
       data: { priority: entry.priority, referredAt: entry.referred_at } });
     await auditRequest(req, { action: 'create', resource: 'waitlist_entry', resourceId: entry.id, newValue: {
       service_id: service.id, priority: entry.priority, referred_at: entry.referred_at, contact_consent: 'confirmed_by_staff',
       name: value.patientName || null, phone: value.phone || null, email: value.email || null } }, trx);
+    await queueWaitlistMessage(trx, entry, 'joined');
     await refreshService(trx, clinicId, service.id);
     return { entry, token };
   });
@@ -248,10 +251,17 @@ const timeline = async (entryId: string) =>
   (await db('waitlist_events').where({ entry_id: entryId }).orderBy('occurred_at').orderBy('id').select('type', 'data', 'occurred_at'))
     .map((e) => ({ type: e.type, data: e.data, at: e.occurred_at }));
 
+// What was sent to the patient and when; never the text itself (it holds their private link)
+const messages = async (entryId: string) =>
+  (await db('waitlist_messages').where({ entry_id: entryId }).orderBy('created_at', 'desc').limit(50)
+    .select('id', 'kind', 'status', 'channels', 'scheduled_for', 'sent_at', 'last_error', 'created_at'))
+    .map((m) => ({ id: m.id, kind: m.kind, status: m.status, channels: m.channels, scheduledFor: m.scheduled_for, sentAt: m.sent_at,
+      lastError: m.last_error, createdAt: m.created_at }));
+
 const respondWithEntry = async (req: Request, res: Response, entryId: string, extra: Record<string, unknown> = {}) => {
   const row = await db('waitlist_entries as e').join('patients as p', 'p.id', 'e.patient_id').where('e.id', entryId).first(ENTRY_COLUMNS);
   const { states } = await queueState(db, row.service_id, new Date());
-  res.json({ entry: toEntry(row, states.get(row.id), new Date()), timeline: await timeline(row.id), ...extra });
+  res.json({ entry: toEntry(row, states.get(row.id), new Date()), timeline: await timeline(row.id), messages: await messages(row.id), ...extra });
 };
 
 router.get('/:id', asyncHandler(async (req: Request, res: Response) => {
@@ -297,7 +307,9 @@ router.post('/:id/book', change(async (trx, entry, req) => {
     .messages({ 'date.greater': 'Pick a time in the future' }) }), req.body);
   openOnly(entry);
   await trx('waitlist_entries').where({ id: entry.id }).update({ status: 'booked', booked_for: value.bookedFor });
-  await event(trx, entry, entry.status === 'booked' ? 'rebooked' : 'booked', { bookedFor: value.bookedFor });
+  const kind = entry.status === 'booked' ? 'rebooked' : 'booked';
+  await event(trx, entry, kind, { bookedFor: value.bookedFor });
+  await queueWaitlistMessage(trx, entry, kind);
   await auditRequest(req, { action: 'update', resource: 'waitlist_entry', resourceId: entry.id,
     oldValue: { status: entry.status, booked_for: entry.booked_for }, newValue: { status: 'booked', booked_for: value.bookedFor } }, trx);
 }));
@@ -323,8 +335,9 @@ router.post('/:id/remove', change(async (trx, entry, req) => {
 router.post('/:id/link', change(async (trx, entry, req) => {
   openOnly(entry);
   const token = newStatusToken();
-  await trx('waitlist_entries').where({ id: entry.id }).update({ status_token_hash: hashStatusToken(token) });
+  await trx('waitlist_entries').where({ id: entry.id }).update({ status_token_hash: hashStatusToken(token), status_token_encrypted: encrypt(token) });
   await event(trx, entry, 'link_sent', {});
+  await queueWaitlistMessage(trx, entry, 'new_link');
   await auditRequest(req, { action: 'update', resource: 'waitlist_entry', resourceId: entry.id, newValue: { status_link: 'replaced' } }, trx);
   return { statusUrl: statusUrl(token) };
 }));

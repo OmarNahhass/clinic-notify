@@ -4,6 +4,7 @@ import { db } from '../database';
 import {
   describeChange, Estimate, EstimateChangeReason, estimateWait, paceFrom, Pace, Position, positionsFor, Priority, PRIORITIES, priorityRank,
 } from './estimate';
+import { queueEstimateMessages } from './messages';
 
 // ============================================
 // WAITING LIST: QUEUE STATE FROM THE DATABASE
@@ -119,6 +120,7 @@ export const refreshService = async (trx: Knex.Transaction, clinicId: string, se
       changes.push({ entryId: row.id, reason, lowWeeks: next.lowWeeks, highWeeks: next.highWeeks });
     }
   }
+  await queueEstimateMessages(trx, changes, now);
   return changes;
 };
 

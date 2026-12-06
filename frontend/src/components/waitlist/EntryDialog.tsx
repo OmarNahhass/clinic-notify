@@ -8,7 +8,7 @@ import {
 import { useSession } from '../../auth/session';
 import { formatDateTime } from '../../utils/clinicTime';
 import {
-  describeEvent, formatEstimate, formatReferralDate, PRIORITY_INFO, PRIORITY_REASON_LABELS, PRIORITY_STYLES, REMOVE_REASON_LABELS,
+  describeEvent, formatEstimate, MESSAGE_KIND_LABELS, formatReferralDate, PRIORITY_INFO, PRIORITY_REASON_LABELS, PRIORITY_STYLES, REMOVE_REASON_LABELS,
 } from '../../utils/waitlist';
 import { CopyLink, Modal } from '../Modal';
 import { Alert, Button, SelectField, TextField } from '../ui';
@@ -49,7 +49,7 @@ export const EntryDialog = ({ entryId, onClose }: { entryId: string; onClose: ()
   if (detail.isPending) return <Modal title="Patient on the list" onClose={onClose}><p className="text-sm text-slate-500">Loading…</p></Modal>;
   if (detail.isError) return <Modal title="Patient on the list" onClose={onClose}><Alert>{toApiError(detail.error).message}</Alert></Modal>;
 
-  const { entry, timeline } = detail.data;
+  const { entry, timeline, messages } = detail.data;
   const open = entry.status === 'waiting' || entry.status === 'booked';
 
   return (
@@ -168,6 +168,25 @@ export const EntryDialog = ({ entryId, onClose }: { entryId: string; onClose: ()
               </li>
             ))}
           </ol>
+        </div>
+
+        <div>
+          <h3 className="mb-2 font-semibold text-slate-800">Messages to the patient</h3>
+          {messages.length === 0 ? <p className="text-slate-600">None yet.</p> : (
+            <ul className="divide-y divide-slate-100 rounded-md ring-1 ring-slate-200">
+              {messages.map((m) => (
+                <li key={m.id} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+                  <span className="text-slate-800">{MESSAGE_KIND_LABELS[m.kind]} <span className="text-xs text-slate-500">· {m.channels.map((c) => c === 'sms' ? 'text' : 'email').join(' + ')}</span></span>
+                  <span className={`text-xs ${m.status === 'failed' ? 'font-medium text-red-700' : 'text-slate-600'}`} title={m.lastError ?? undefined}>
+                    {m.status === 'sent' && m.sentAt && `Sent ${formatDateTime(m.sentAt, timeZone)}`}
+                    {m.status === 'pending' && `Sending ${new Date(m.scheduledFor) <= new Date() ? 'soon' : formatDateTime(m.scheduledFor, timeZone)}`}
+                    {m.status === 'failed' && `Failed: ${m.lastError ?? 'unknown error'}`}
+                    {m.status === 'cancelled' && `Not sent: ${m.lastError ?? 'cancelled'}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="flex justify-end">

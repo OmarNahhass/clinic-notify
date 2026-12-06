@@ -540,17 +540,33 @@ A specialist clinic's own waiting list, transparent to the patients on it. Desig
 { "serviceId": "…", "priority": "D", "referredAt": "2026-11-02", "referringProvider": "Dr. Martin, GMF du Plateau",
   "patientName": "…", "chartNumber": "C-1001", "phone": "(514) 555-0142", "email": "…", "language": "fr", "patientConsented": true }
 ```
-Returns `201` with the `entry` and `statusUrl`, the patient's private link. Only a hash of the link's token is stored. `referredAt` can't be in the future or more than two years back; a phone or email and consent are required; `409` if the patient is already waiting for this service.
+Returns `201` with the `entry` and `statusUrl`, the patient's private link. The link is looked up only by a hash of its token; the token is also kept encrypted so messages to the patient can include it. `referredAt` can't be in the future or more than two years back; a phone or email and consent are required; `409` if the patient is already waiting for this service.
 
 ### One entry
-- `GET /waitlist/{id}`: the entry and its `timeline`.
+- `GET /waitlist/{id}`: the entry, its `timeline`, and its `messages` (kind, status, channels, when scheduled and sent, and any error; never the text, which holds the private link).
 - `POST /waitlist/{id}/priority` `{ "priority": "C", "reason": "clinical_update" | "referral_corrected" | "other" }`
 - `POST /waitlist/{id}/book` `{ "bookedFor": "<future ISO time>" }` (again to rebook)
 - `POST /waitlist/{id}/seen`
 - `POST /waitlist/{id}/remove` `{ "reason": "no_longer_needed" | "unreachable" | "duplicate" | "seen_elsewhere" | "other" }`
 - `POST /waitlist/{id}/link`: a new private link; the old one stops working.
 
-Every change recomputes the service's queue, so the other patients' positions and estimates stay current. Deleting a patient's data (`DELETE /admin/patients/{id}`) also takes them off every waiting list.
+Every change recomputes the service's queue, so the other patients' positions and estimates stay current.
+
+### Messages to patients
+Sent by the scheduler, with the same safeguards as callback messages (quiet hours 9 PM to 8 AM clinic time, retries, STOP opt-outs, an audit record for each read of contact details), by text, email or both as the patient prefers, in their language:
+
+| Kind | When |
+|---|---|
+| `joined` | Added to the list: their private link |
+| `new_link` | Staff made a new link (an unsent older one is dropped) |
+| `estimate_changed` | The estimate moved enough to tell them; at most once a week (a newer change replaces an unsent one) |
+| `nearly_next` | The estimate moved to a week or less; once |
+| `booked`, `rebooked` | An appointment was booked or moved; always the current time |
+| `still_needed` | 8 weeks without hearing from them; once until they confirm |
+
+Messages name the clinic but never the service, priority or patient, and are cancelled if they no longer apply when their time comes (booked, seen, left the list, data deleted).
+
+Deleting a patient's data (`DELETE /admin/patients/{id}`) also takes them off every waiting list.
 
 ## Patient status page
 

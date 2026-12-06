@@ -7,6 +7,8 @@ import { DeliveryChannel } from '../../models/Notification';
 import { buildEmail, buildSmsText } from './messages';
 import { getEmailSender, getSmsSender, SendError } from './senders';
 import { isOptedOut, recordOptOut } from '../smsOptOut';
+import { processDueWaitlistMessages, queueStillNeededChecks } from '../waitlist/messages';
+import { refreshAllServices } from '../waitlist/queue';
 
 // Twilio refuses to text a number that replied STOP to us (error 21610)
 const TWILIO_UNSUBSCRIBED = 21610;
@@ -216,8 +218,11 @@ export const processDueNotifications = async (now: Date = new Date()): Promise<S
 // START / STOP
 // ============================================
 
+const HOURLY_MS = 60 * 60_000;
+
 export const startScheduler = (intervalMs = 60_000): (() => void) => {
   let running = false;
+  let lastHourly = 0;
 
   const tick = async () => {
     if (running) return; // previous run still going; skip instead of overlapping
@@ -226,6 +231,18 @@ export const startScheduler = (intervalMs = 60_000): (() => void) => {
       await processDueNotifications();
     } catch (err) {
       logError('Notification scheduler run failed', err);
+    }
+    try {
+      // Waiting lists: estimates drift with the clinic's pace even when nothing else changes, and patients
+      // who haven't been heard from in 8 weeks are asked if they still need their appointment
+      if (Date.now() - lastHourly >= HOURLY_MS) {
+        lastHourly = Date.now();
+        await refreshAllServices();
+        await queueStillNeededChecks();
+      }
+      await processDueWaitlistMessages();
+    } catch (err) {
+      logError('Waiting list messages run failed', err);
     } finally {
       running = false;
     }

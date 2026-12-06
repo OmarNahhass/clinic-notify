@@ -1,4 +1,4 @@
-import type { Estimate, Priority, PriorityReason, RemoveReason, TimelineEvent } from '../api/waitlist';
+import type { Estimate, Priority, PriorityReason, RemoveReason, TimelineEvent, WaitlistMessage } from '../api/waitlist';
 import { formatDateTime } from './clinicTime';
 
 // Words for the waiting list, shared by the staff screens and the patient's status page
@@ -71,4 +71,14 @@ export const describeEvent = (event: TimelineEvent, timeZone: string): string =>
     case 'link_sent': return 'New private link created (the old one stopped working)';
     default: return event.type;
   }
+};
+
+export const MESSAGE_KIND_LABELS: Record<WaitlistMessage['kind'], string> = {
+  joined: 'Welcome, with their link',
+  new_link: 'New link',
+  estimate_changed: 'Estimate changed',
+  nearly_next: 'Nearly at the top',
+  booked: 'Appointment booked',
+  rebooked: 'Appointment moved',
+  still_needed: 'Still need it?',
 };

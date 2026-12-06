@@ -46,7 +46,7 @@ const GSM7 = new Set(
 );
 
 // Replace characters that aren't in GSM-7 with the nearest one that is
-const toGsm = (text: string) =>
+export const toGsm = (text: string) =>
   Array.from(
     text.replace(/[–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”«»]/g, '"').replace(/[\u00a0\u202f]/g, ' ')
   ).map((ch) => {
@@ -55,7 +55,7 @@ const toGsm = (text: string) =>
     return Array.from(plain).every((c) => GSM7.has(c)) ? plain : ch;
   }).join('');
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
 // ============================================

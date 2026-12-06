@@ -58,6 +58,10 @@ test('admins set up a service, add referrals, and work a patient through to bein
   await entry.getByLabel('Appointment').fill('2030-03-04T10:30');
   await entry.getByRole('button', { name: 'Book', exact: true }).click();
   await expect(entry).toContainText('Appointment booked for Mar 4');
+  // The patient is told by text: once when they joined, once for the appointment (sent by the scheduler)
+  const messages = entry.getByRole('list').last();
+  await expect(messages).toContainText('Welcome, with their link');
+  await expect(messages).toContainText('Appointment booked');
   await entry.getByRole('button', { name: 'Mark as seen' }).click();
   await entry.getByRole('button', { name: 'Yes, mark as seen' }).click();
   await expect(entry).toContainText('Seen by the clinic');

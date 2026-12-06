@@ -58,6 +58,18 @@ export interface TimelineEvent {
   at: string;
 }
 
+// A text or email to the patient: what kind and how it went, never its text (it holds their private link)
+export interface WaitlistMessage {
+  id: string;
+  kind: 'joined' | 'new_link' | 'estimate_changed' | 'nearly_next' | 'booked' | 'rebooked' | 'still_needed';
+  status: 'pending' | 'sent' | 'failed' | 'cancelled';
+  channels: ('sms' | 'email')[];
+  scheduledFor: string;
+  sentAt: string | null;
+  lastError: string | null;
+  createdAt: string;
+}
+
 export interface WaitlistPage {
   items: WaitlistEntry[];
   page: number;
@@ -94,7 +106,7 @@ export const listEntries = async (params: { serviceId: string; status: EntryStat
 export const addReferral = async (input: NewReferral) =>
   (await api.post<{ entry: WaitlistEntry; statusUrl: string }>('/waitlist', input)).data;
 
-type EntryResponse = { entry: WaitlistEntry; timeline: TimelineEvent[]; statusUrl?: string };
+type EntryResponse = { entry: WaitlistEntry; timeline: TimelineEvent[]; messages: WaitlistMessage[]; statusUrl?: string };
 
 export const getEntry = async (id: string) => (await api.get<EntryResponse>(`/waitlist/${id}`)).data;
 

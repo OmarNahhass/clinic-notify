@@ -5,6 +5,7 @@ import { recordAudit } from '../services/audit';
 import { asyncHandler, NotFoundError, TooManyRequestsError, BadRequestError } from '../middleware/errorHandler';
 import { daysWaiting, overTarget, Priority, TARGET_DAYS } from '../services/waitlist/estimate';
 import { hashStatusToken, queueState, refreshService } from '../services/waitlist/queue';
+import { cancelPending } from '../services/waitlist/messages';
 
 // ============================================
 // PATIENT STATUS PAGE  (mounted at /api/v1/status; no login)
@@ -74,6 +75,7 @@ router.post('/:token/confirm', asyncHandler(async (req: Request, res: Response) 
     if (entry.status !== 'waiting') throw BadRequestError('You are not on the waiting list anymore');
     await trx('waitlist_entries').where({ id: entry.id }).update({ last_confirmed_at: new Date() });
     await trx('waitlist_events').insert({ entry_id: entry.id, clinic_id: entry.clinic_id, type: 'confirmed', data: {} });
+    await cancelPending(trx, entry.id, ['still_needed'], 'Patient already confirmed');
     await recordAudit({ ...ACTOR, clinicId: entry.clinic_id, action: 'update', resource: 'waitlist_entry', resourceId: entry.id,
       newValue: { confirmed_still_needed: true }, ipAddress: req.ip }, trx);
   });
