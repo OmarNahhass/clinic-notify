@@ -48,6 +48,10 @@ const purgeBatch = async (cutoff: Date): Promise<number> =>
         q.select(trx.raw('1')).from('notifications as n').join('tests_ordered as t', 't.id', 'n.test_id')
           .whereRaw('t.patient_id = p.id')
           .where((w) => w.where('n.status', 'pending').orWhere('n.updated_at', '>=', cutoff)))
+      // On a waiting list, or recently off one: waits can last far longer than 90 days
+      .whereNotExists((q) =>
+        q.select(trx.raw('1')).from('waitlist_entries as w').whereRaw('w.patient_id = p.id')
+          .where((w) => w.whereIn('w.status', ['waiting', 'booked']).orWhere('w.updated_at', '>=', cutoff)))
       .whereNotExists((q) =>
         q.select(trx.raw('1')).from('call_logs as c').join('tests_ordered as t', 't.id', 'c.test_id')
           .whereRaw('t.patient_id = p.id').where('c.created_at', '>=', cutoff))

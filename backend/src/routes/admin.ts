@@ -6,6 +6,7 @@ import { wipePatient } from '../services/retention';
 import { buildClinicExport } from '../services/dataExport';
 import { optionalPhoneRule } from '../services/phone';
 import { PROVINCES } from '../services/notification/holidays';
+import { refreshService } from '../services/waitlist/queue';
 import { callbackHoursOf, ClinicRow, toClinic } from '../models/Clinic';
 import { authenticate, requireAdmin } from '../middleware/auth';
 import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
@@ -31,7 +32,7 @@ const validationError = (error: Joi.ValidationError) =>
 
 const auditQuerySchema = Joi.object({
   action: Joi.string().valid('read', 'create', 'update', 'delete', 'login', 'export'),
-  resource: Joi.string().valid('clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'sms_opt_out'),
+  resource: Joi.string().valid('clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'sms_opt_out', 'waitlist_service', 'waitlist_entry'),
   resourceId: Joi.string().max(255),
   userId: Joi.string().uuid(), // everything one staff member did
   from: Joi.date().iso(),
@@ -137,6 +138,16 @@ router.delete(
         .where({ status: 'pending' })
         .update({ status: 'cancelled', last_error: 'Patient record deleted' });
 
+      // Off every waiting list too, so an anonymous entry doesn't hold a place; everyone behind moves up
+      const leftLists: { id: string; service_id: string }[] = await trx('waitlist_entries')
+        .where({ patient_id: patient.id }).whereIn('status', ['waiting', 'booked'])
+        .update({ status: 'removed', removed_at: new Date(), removed_reason: 'other' })
+        .returning(['id', 'service_id']);
+      for (const entry of leftLists) {
+        await trx('waitlist_events').insert({ entry_id: entry.id, clinic_id: req.auth!.clinicId, type: 'removed', data: { reason: 'patient_data_deleted' } });
+      }
+      for (const serviceId of new Set(leftLists.map((e) => e.service_id))) await refreshService(trx, req.auth!.clinicId, serviceId);
+
       // redact() records these fields only as "[encrypted]" (or null if they were already empty)
       await auditRequest(req, {
         action: 'delete',
@@ -149,7 +160,7 @@ router.delete(
           ehr_patient_id_hash: '[hash]', // redacted either way; not selected, so no need to read it
           deleted_at: null,
         },
-        newValue: { ...wiped, cancelledNotifications: cancelled },
+        newValue: { ...wiped, cancelledNotifications: cancelled, removedFromWaitlists: leftLists.length },
       }, trx);
     });
 

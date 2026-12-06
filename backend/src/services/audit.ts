@@ -12,7 +12,8 @@ import { auditLogger } from '../config/logger';
 // PHI and secrets are redacted before anything is written, so audit records never contain them.
 
 export type AuditAction = 'read' | 'create' | 'update' | 'delete' | 'login' | 'export';
-export type AuditResource = 'clinic' | 'user' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log' | 'sms_opt_out';
+export type AuditResource = 'clinic' | 'user' | 'patient' | 'test_order' | 'notification' | 'call_log' | 'audit_log' | 'sms_opt_out'
+  | 'waitlist_service' | 'waitlist_entry';
 // 'user' = a staff member (actorId is their user id); 'clinic' only appears on records from before staff accounts
 export type ActorType = 'user' | 'clinic' | 'api_key' | 'system';
 

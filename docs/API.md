@@ -50,6 +50,15 @@ Each endpoint below lists which credential it accepts. The wrong kind gets `401`
 | GET | `/admin/export` | Admin login token |
 | PATCH | `/admin/clinic` | Admin login token |
 | GET | `/closures` | Login token |
+| GET | `/waitlist/services` | Login token |
+| POST | `/waitlist/services` | Admin login token |
+| PATCH | `/waitlist/services/{id}` | Admin login token |
+| GET | `/waitlist?serviceId=` | Login token |
+| POST | `/waitlist` | Login token |
+| GET | `/waitlist/{id}` | Login token |
+| POST | `/waitlist/{id}/priority`, `/book`, `/seen`, `/remove`, `/link` | Login token |
+| GET | `/status/{token}` | The patient's private link (no login) |
+| POST | `/status/{token}/confirm`, `/leave` | The patient's private link (no login) |
 | POST | `/closures` | Admin login token |
 | DELETE | `/closures/{id}` | Admin login token |
 | GET | `/users` | Admin login token |
@@ -507,6 +516,49 @@ Admins only. **Request:** `{ "startDate": "2026-12-21", "endDate": "2027-01-04" 
 
 ### DELETE /closures/{id}
 Admins only. `204`, or `404` if it doesn't exist or belongs to another clinic. Windows already given out don't move back.
+
+## Waiting list
+
+A specialist clinic's own waiting list, transparent to the patients on it. Design and principles: [WAITLIST.md](WAITLIST.md).
+
+- **Order:** priority first (`A` most urgent to `E` least), then the referral date. Positions are given **within a priority**, plus how many more urgent patients are waiting, because urgent patients always go first.
+- **Targets** (Quebec's CRDS): A ≤ 3 days, B ≤ 10, C ≤ 28, D ≤ 90, E ≤ 365. `overTarget` is true for a waiting patient past theirs.
+- **Estimates** are a range of weeks (`lowWeeks` to `highWeeks`; 0 means within the coming week), from the service's weekly pace and the more urgent referrals arriving each week. `basis` is `history` (from the last 8 weeks, once there are 4) or `capacity` (the service's `weeklyCapacity`). With neither, the estimate is `null`: no number is invented.
+- **Timeline events:** `joined`, `priority_changed`, `estimate_changed` (with `reason`: `moved_up`, `more_urgent_patients` or `clinic_pace`; only for changes worth telling the patient), `booked`, `rebooked`, `seen`, `removed`, `confirmed`. Reasons are codes, never free text.
+
+### Services
+- `GET /waitlist/services`: each service with how many wait at each priority (`waiting: {A, B, C, D, E}`).
+- `POST /waitlist/services` (admins): `{ "name": "Rheumatology: new consultation", "weeklyCapacity": 5 }`. `409` for a duplicate name.
+- `PATCH /waitlist/services/{id}` (admins): any of `name`, `weeklyCapacity` (or `null`), `active`. Changing the capacity updates everyone's estimate.
+
+### The list
+`GET /waitlist?serviceId=…&status=waiting&priority=D&page=1&pageSize=50`: entries in queue order (other statuses: most recent first), each with `position` (`inPriority`, `priorityGroupSize`, `moreUrgentAhead`, `totalAhead`), `estimate`, `daysWaiting`, `targetDays`, `overTarget` and masked contact details. Also returns the service's `pace`.
+
+### Add a referral
+`POST /waitlist`:
+```json
+{ "serviceId": "…", "priority": "D", "referredAt": "2026-11-02", "referringProvider": "Dr. Martin, GMF du Plateau",
+  "patientName": "…", "chartNumber": "C-1001", "phone": "(514) 555-0142", "email": "…", "language": "fr", "patientConsented": true }
+```
+Returns `201` with the `entry` and `statusUrl`, the patient's private link. Only a hash of the link's token is stored. `referredAt` can't be in the future or more than two years back; a phone or email and consent are required; `409` if the patient is already waiting for this service.
+
+### One entry
+- `GET /waitlist/{id}`: the entry and its `timeline`.
+- `POST /waitlist/{id}/priority` `{ "priority": "C", "reason": "clinical_update" | "referral_corrected" | "other" }`
+- `POST /waitlist/{id}/book` `{ "bookedFor": "<future ISO time>" }` (again to rebook)
+- `POST /waitlist/{id}/seen`
+- `POST /waitlist/{id}/remove` `{ "reason": "no_longer_needed" | "unreachable" | "duplicate" | "seen_elsewhere" | "other" }`
+- `POST /waitlist/{id}/link`: a new private link; the old one stops working.
+
+Every change recomputes the service's queue, so the other patients' positions and estimates stay current. Deleting a patient's data (`DELETE /admin/patients/{id}`) also takes them off every waiting list.
+
+## Patient status page
+
+The patient's private link, `…/status/{token}`, needs no login. Rate-limited to 60 requests a minute per IP; every wrong token gets the same `404`.
+
+- `GET /status/{token}`: the clinic's name and phone, the service, priority and its target, status, days waiting, `position` (within their priority, and how many more urgent patients wait), `estimate`, the `timeline` and the language to show it in. **Never** the patient's name or contact details, and nothing about other patients except counts.
+- `POST /status/{token}/confirm`: "I still need this appointment".
+- `POST /status/{token}/leave`: "I no longer need it". Everyone behind them moves up.
 
 ## Staff (admins only)
 

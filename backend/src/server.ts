@@ -18,6 +18,8 @@ import userRoutes from './routes/users';
 import orderRoutes from './routes/orders';
 import closureRoutes from './routes/closures';
 import demoRoutes, { demoGuard, startDemoCleanup } from './routes/demo';
+import waitlistRoutes from './routes/waitlist';
+import patientStatusRoutes from './routes/patientStatus';
 
 const app: Express = express();
 
@@ -81,6 +83,8 @@ app.use('/api/v1/admin', adminRoutes);
 app.use('/api/v1/users', userRoutes);
 app.use('/api/v1/orders', orderRoutes);
 app.use('/api/v1/closures', closureRoutes);
+app.use('/api/v1/waitlist', waitlistRoutes);
+app.use('/api/v1/status', patientStatusRoutes);
 
 // API v1 index
 app.get('/api/v1', (req: Request, res: Response) => {
