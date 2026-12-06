@@ -17,6 +17,8 @@ const RESOURCE_LABELS: Record<AuditResource, string> = {
   call_log: 'Call log',
   audit_log: 'Audit log',
   user: 'Staff account',
+  waitlist_service: 'Waiting list service',
+  waitlist_entry: 'Waiting list entry',
 };
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -26,6 +28,7 @@ const JOB_LABELS: Record<string, string> = {
   'retention-purge': '90-day purge',
   'twilio-status-callback': 'Twilio delivery receipt',
   'password-reset': 'Password reset email',
+  'patient-status-link': "Patient's status link",
 };
 
 const actorLabel = (log: AuditLog) => {

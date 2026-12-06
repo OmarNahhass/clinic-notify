@@ -3,7 +3,7 @@ import { api } from './client';
 // Shapes from docs/API.md#admin
 
 export const AUDIT_ACTIONS = ['read', 'create', 'update', 'delete', 'login', 'export'] as const;
-export const AUDIT_RESOURCES = ['clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log'] as const;
+export const AUDIT_RESOURCES = ['clinic', 'user', 'patient', 'test_order', 'notification', 'call_log', 'audit_log', 'waitlist_service', 'waitlist_entry'] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export type AuditResource = (typeof AUDIT_RESOURCES)[number];

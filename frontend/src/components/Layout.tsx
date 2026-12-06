@@ -6,6 +6,7 @@ import { IS_DEMO } from '../api/demo';
 // Shell for signed-in pages
 const NAV = [
   { to: '/', label: 'Callbacks' },
+  { to: '/waitlist', label: 'Waiting list' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/staff', label: 'Staff', adminOnly: true },
   { to: '/audit-log', label: 'Audit log', adminOnly: true },

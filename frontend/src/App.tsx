@@ -10,6 +10,7 @@ import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
+import { WaitlistPage } from './pages/WaitlistPage';
 
 // The charting library is large, so it only loads for the page that uses it
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
@@ -48,6 +49,7 @@ export const App = () => (
       <Route path="/accept-invite" element={<ResetPasswordPage invite />} />
       <Route element={<RequireSession><Layout /></RequireSession>}>
         <Route index element={<CallbacksPage />} />
+        <Route path="waitlist" element={<WaitlistPage />} />
         <Route path="analytics" element={<Suspense fallback={<Loading />}><AnalyticsPage /></Suspense>} />
         <Route path="audit-log" element={<AdminOnly><AuditLogPage /></AdminOnly>} />
         <Route path="staff" element={<AdminOnly><StaffPage /></AdminOnly>} />
