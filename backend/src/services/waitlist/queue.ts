@@ -95,6 +95,8 @@ export const refreshService = async (trx: Knex.Transaction, clinicId: string, se
       .select('id', 'estimate_low_weeks', 'estimate_high_weeks', 'estimate_more_urgent_ahead');
 
   const changes: EstimateChange[] = [];
+  const updates: { id: string; low: number | null; high: number | null; ahead: number | null }[] = [];
+  const events: Record<string, unknown>[] = [];
   for (const row of stored) {
     const state = states.get(row.id)!;
     const next = state.estimate;
@@ -108,18 +110,27 @@ export const refreshService = async (trx: Knex.Transaction, clinicId: string, se
     // Only a change worth telling the patient replaces the estimate they were shown; small drifts are absorbed,
     // so a series of tiny moves can still add up to a reported change later
     if (before && next && !reason) continue;
-    await trx('waitlist_entries').where({ id: row.id }).update({
-      estimate_low_weeks: next?.lowWeeks ?? null,
-      estimate_high_weeks: next?.highWeeks ?? null,
-      estimate_more_urgent_ahead: next ? state.moreUrgentAhead : null,
-      estimated_at: now,
-    });
+    updates.push({ id: row.id, low: next?.lowWeeks ?? null, high: next?.highWeeks ?? null, ahead: next ? state.moreUrgentAhead : null });
     if (reason && next) {
-      await trx('waitlist_events').insert({ entry_id: row.id, clinic_id: clinicId, type: 'estimate_changed', occurred_at: now,
+      events.push({ entry_id: row.id, clinic_id: clinicId, type: 'estimate_changed', occurred_at: now,
         data: { reason, low: next.lowWeeks, high: next.highWeeks, previousLow: before!.lowWeeks, previousHigh: before!.highWeeks } });
       changes.push({ entryId: row.id, reason, lowWeeks: next.lowWeeks, highWeeks: next.highWeeks });
     }
   }
+
+  // All in a few statements, not one per patient: a long list (or the demo, which estimates hundreds at once)
+  // would otherwise cost a database round trip per patient
+  for (let i = 0; i < updates.length; i += 500) {
+    const chunk = updates.slice(i, i + 500);
+    await trx.raw(
+      `UPDATE waitlist_entries AS e
+          SET estimate_low_weeks = v.low, estimate_high_weeks = v.high, estimate_more_urgent_ahead = v.ahead, estimated_at = ?
+         FROM (VALUES ${chunk.map(() => '(?::uuid, ?::int, ?::int, ?::int)').join(', ')}) AS v(id, low, high, ahead)
+        WHERE e.id = v.id`,
+      [now, ...chunk.flatMap((u) => [u.id, u.low, u.high, u.ahead])],
+    );
+  }
+  if (events.length > 0) await trx('waitlist_events').insert(events);
   await queueEstimateMessages(trx, changes, now);
   return changes;
 };

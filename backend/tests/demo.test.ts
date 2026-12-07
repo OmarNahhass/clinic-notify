@@ -50,7 +50,7 @@ describe('public demo', () => {
     const before = Date.now();
     const { status, body } = await startSession();
     expect(status).toBe(201);
-    expect(body).toMatchObject({ token: expect.any(String), clinic: { name: 'Riverside Family Medicine', language: 'en' }, user: { role: 'admin' }, expiresInHours: DEMO_TTL_HOURS });
+    expect(body).toMatchObject({ token: expect.any(String), clinic: { name: 'Riverside Medical Centre', language: 'en' }, user: { role: 'admin' }, expiresInHours: DEMO_TTL_HOURS });
 
     const row = await db('clinics').where({ id: body.clinic.id }).first();
     const ttl = row.demo_expires_at.getTime() - before;
@@ -73,7 +73,7 @@ describe('public demo', () => {
 
   it('can be the French clinic', async () => {
     const { body } = await startSession({ language: 'fr' });
-    expect(body.clinic).toMatchObject({ name: 'Clinique médicale du Plateau', language: 'fr', province: 'QC' });
+    expect(body.clinic).toMatchObject({ name: 'Centre médical du Plateau', language: 'fr', province: 'QC' });
   });
 
   it('deletes expired copies, and never a real clinic', async () => {

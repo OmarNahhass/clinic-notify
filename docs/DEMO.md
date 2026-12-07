@@ -2,7 +2,7 @@
 
 A live copy of Clinic Notify anyone can try, with fictional data only.
 
-- **Your own copy:** each visitor clicks "Try the demo" (or the French button) and gets their own fictional clinic with two weeks of history, logged in as its admin. Nobody sees another visitor's copy, so nothing one person types is shown to the next.
+- **Your own copy:** each visitor clicks "Try the demo" (or the French button) and gets their own fictional medical centre (two weeks of lab callbacks, and three specialist waiting lists with six months of history), logged in as its admin. Nobody sees another visitor's copy, so nothing one person types is shown to the next.
 - **Deleted after 24 hours:** copies are removed by a background job. Real clinics are never touched by it.
 - **Never sends anything:** with `DEMO_MODE=true` the API refuses to start if any Twilio or SendGrid setting is present, and messages only go to the log.
 - **Turned off:** sign-up and the emailed password reset (`POST /auth/register`, `/auth/forgot-password`, `/auth/reset-password` return 403).

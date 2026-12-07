@@ -2,17 +2,24 @@
 
 [![CI](https://github.com/OmarNahhass/clinic-notify/actions/workflows/ci.yml/badge.svg)](https://github.com/OmarNahhass/clinic-notify/actions/workflows/ci.yml)
 
-**Tells patients when to expect the call about their lab results.** When a lab test is ordered, Clinic Notify texts or emails the patient the day results should be ready and the window when the clinic will call. Staff get a callback list with outcomes tracked.
+**Keeps patients informed while they wait for care.** Two parts:
 
-**[Try the live demo](https://clinic-notify-demo.omarnahhas.workers.dev)**: your own copy of a fictional clinic, in English or French, deleted after 24 hours. The free server sleeps when idle, so the first visit can take about a minute.
+- **A transparent waiting list for specialist clinics.** Each referred patient gets a private link showing their place in line, an honest estimate of the wait (a range, from how fast the clinic really sees patients), and a plain explanation whenever it changes, such as a more urgent patient being referred ahead of them. Staff work the list in priority order, and see who has waited past the provincial target for their priority.
+- **Lab result callbacks.** When a test is ordered, the patient is told the day results should be ready and the window when the clinic will call. Staff get a callback list with outcomes tracked.
+
+**[Try the live demo](https://clinic-notify-demo.omarnahhas.workers.dev)**: your own copy of a fictional medical centre, in English or French, with six months of waiting-list history, deleted after 24 hours. The free server sleeps when idle, so the first visit can take about a minute.
 
 > **Status:** a working prototype that runs on fictional data. It has not handled real patients. Email has been tested end to end through SendGrid; the Twilio SMS code is covered by tests but hasn't sent a real text yet. See [docs/PRIVACY.md](docs/PRIVACY.md) for what's left before real use.
 
-![The callbacks list: one row per patient to call, with masked phone numbers](docs/images/callbacks.png)
+![The waiting list: patients in priority order, each with their place and estimated wait](docs/images/waitlist.png)
 
-| Adding an order by hand | Analytics |
+| The patient's private page | Waits against the targets |
 |---|---|
-| ![The Add order form](docs/images/add-order.png) | ![Delivery and callback charts](docs/images/analytics.png) |
+| ![A patient's status page on a phone: their place, estimated wait and timeline](docs/images/status-page.png) | ![Waiting list analytics: past target by priority, seen within target, weekly referrals and patients seen](docs/images/waitlist-insight.png) |
+
+| Lab callbacks | Callback analytics |
+|---|---|
+| ![The callbacks list: one row per patient to call, with masked phone numbers](docs/images/callbacks.png) | ![Delivery and callback charts](docs/images/analytics.png) |
 
 ## Try it in five minutes
 
@@ -28,6 +35,16 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 
 ## How it works
 
+### The waiting list
+
+1. **Referral comes in.** Staff add it with the priority the referring doctor chose, A (within 3 days) to E (within a year), as in Quebec's referral system.
+2. **Order is fair and visible.** Patients are seen by priority, then by referral date. Each patient's position, and how many more urgent patients wait, is the same on the staff screen and on their page.
+3. **Estimates are honest.** A range of weeks, from how many patients the clinic actually saw each week (or its stated capacity until there are 4 weeks of history), allowing for more urgent referrals that will arrive.
+4. **Patients hear about real changes.** A text or email when they join, when their estimate moves enough to matter (at most weekly), when they're nearly at the top, when they're booked, and every 8 weeks to ask if they still need the appointment. Messages never name the specialty; the private link shows the rest. Patients can confirm or leave the list from their page, which moves everyone behind them up.
+5. **The clinic sees how it's doing.** Waits against each priority's target, the share seen in time, patients seen per week, and whether the list is growing.
+
+### Lab callbacks
+
 1. **Order comes in.** Front-desk staff type it into the dashboard, or an EHR sends it to a webhook (an Epic FHIR adapter, not yet tested against Epic's sandbox, and a mock for development).
 2. **Callback window.** We estimate when results will be ready and pick a two-hour window inside the clinic's callback hours, skipping weekends, statutory holidays and the clinic's closed days.
 3. **Patient is told.** One SMS and/or email, in English or French, with the clinic name, the day results are expected and the callback window. It **never names the test**, and never contains results.
@@ -35,9 +52,10 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 
 ## Features
 
+- **Waiting list:** services with weekly capacity, priorities A to E with provincial targets, booking and rebooking, reasons for every change (shown to the patient as plain words, never free text), a private status page per patient in English or French with no login, and a timeline of everything that happened. See [docs/WAITLIST.md](docs/WAITLIST.md).
 - **Patient messages:** SMS (Twilio) and email (SendGrid), held during quiet hours (9 PM to 8 AM clinic time), retried on temporary failures, with delivery receipts from Twilio. Patients who reply STOP (or ARRET) aren't texted again unless they opt back in.
 - **Scheduling:** per-clinic callback hours, closed days, and statutory holidays computed from their rules (Ontario and Quebec in full, national holidays elsewhere).
-- **Dashboard:** callbacks, orders added by hand, analytics, staff accounts with admin and staff roles, audit log, clinic settings, data export.
+- **Dashboard:** waiting lists, callbacks, orders added by hand, analytics, staff accounts with admin and staff roles, audit log, clinic settings, data export.
 - **EHR integration:** a webhook per EHR system, authenticated with the clinic's API key. See [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md).
 - **Privacy safeguards** (see [docs/PRIVACY.md](docs/PRIVACY.md)):
   - **Encryption:** contact info is encrypted in the application (AES-256-GCM).
@@ -51,7 +69,9 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 - **Idempotent ingestion:** replayed EHR messages change nothing; each event commits in one transaction with its audit records.
 - **Searchable without being readable:** identifiers are matched by keyed HMAC, while contact details are encrypted with a fresh IV each time.
 - **Cost-aware SMS:** French accents outside GSM-7 are folded, so texts with normal-length clinic names stay in one 160-character segment.
-- **Tested against real services:** about 290 backend tests run on a real Postgres, and 20 Playwright tests drive the real dashboard and API, all on every push.
+- **Honest estimates:** wait ranges come from the 25th and 75th percentile of recent weekly throughput, minus the expected share of more urgent arrivals; a change is only reported to the patient when it's big enough to matter, with the reason.
+- **A believable demo:** the demo's waiting lists come from a week-by-week simulation of referrals, urgent slots, and patients seen in queue order, so the charts and estimates have six months of history behind them.
+- **Tested against real services:** about 340 backend tests run on a real Postgres, and 24 Playwright tests drive the real dashboard and API, all on every push.
 
 ### Benchmark
 
@@ -83,11 +103,13 @@ backend/
     config/              Environment settings, logging
     database/            Knex config and migrations
     middleware/          Authentication, error handling
+    demo/                The fictional medical centre (lab orders, and waiting lists simulated week by week)
     models/              Row shapes and conversions (Clinic, Patient, TestOrder, Notification)
-    routes/              auth, users, orders, closures, integrations, notifications, callLogs, analytics, admin, webhooks
+    routes/              auth, users, orders, waitlist, patientStatus, closures, integrations, notifications, callLogs, analytics, admin, webhooks, demo
     services/
       ehr/               Adapter interface, Epic FHIR adapter, mock adapter, ingest pipeline
       notification/      Scheduler, message text, Twilio/SendGrid senders, callback windows, holidays
+      waitlist/          Queue order, wait estimates, waiting list messages
       audit.ts           audit trail (append-only)
       crypto.ts          Encryption and keyed hashing
       retention.ts       90-day purge
@@ -96,13 +118,13 @@ backend/
   Dockerfile
 frontend/
   src/
-    pages/               Callbacks, Analytics, Audit log, Settings, Login, Register, password reset
+    pages/               Waiting list, patient status page, Callbacks, Analytics, Audit log, Settings, Login, Register, password reset
     components/          Layout, form controls, dialogs
     api/                 API client and typed calls
     auth/                Session, idle logout
   Dockerfile, nginx.conf.template
 landing/                 Static landing page (English and French)
-docs/                    API.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md
+docs/                    API.md, WAITLIST.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md, DEMO.md
 docker-compose.yml               Postgres for local development
 docker-compose.prod-local.yml    Production images, run locally before a release
 ```
@@ -161,7 +183,7 @@ It prints whether the message went out, with hints if the provider refused it, a
 
 ## Demo
 
-To show Clinic Notify to a clinic, run a fully fake clinic with two weeks of history:
+To show Clinic Notify to a clinic, run a fully fake medical centre with history:
 
 ```bash
 docker compose up -d postgres
@@ -171,9 +193,10 @@ cd frontend && npm run dev       # in a second terminal
 
 Log in at http://localhost:3000 as `demo@example.com` / `demo-clinic-notify` (Dana Rivera, admin).
 
-For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médicale du Plateau in Montreal, which sends messages in French and uses French test names. The admin is Julie Tremblay, with the same login.
+For a Quebec clinic, run `npm run demo:fr` instead. It sets up Centre médical du Plateau in Montreal, which sends messages in French and uses French test names. The admin is Julie Tremblay, with the same login.
 
-**What's in it:** Riverside Family Medicine, a Toronto clinic with no EHR connection, has:
+**What's in it:** Riverside Medical Centre, in Toronto, with no EHR connection, has:
+- three specialist waiting lists (rheumatology, dermatology, orthopedics) with six months of simulated history: about 250 patients waiting, some past their target, everyone with a position, an estimate, a timeline and the messages they were sent
 - about 50 lab orders typed in by the front desk (order numbers like M-4FXK8N), with callbacks every weekday from two weeks ago to two days ahead
 - some patients who chose French (or English, in the French demo)
 - texts that were delivered, failed, opted out or cancelled
@@ -191,6 +214,7 @@ For a Quebec clinic, run `npm run demo:fr` instead. It sets up Clinique médical
 ## Documentation
 
 - [docs/API.md](docs/API.md): every endpoint, request and response
+- [docs/WAITLIST.md](docs/WAITLIST.md): the waiting list's principles, how estimates work, and what's out of scope
 - [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md): EHR message formats, and what data we refuse to read
 - [docs/PRIVACY.md](docs/PRIVACY.md): Canadian privacy law (PHIPA, Quebec Law 25, PIPEDA), what we store, encryption, audit trail, retention and deletion
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): building, configuring and releasing to production

@@ -45,7 +45,7 @@ export const LoginPage = () => {
     try {
       const { token, clinic, user } = await startDemo(language);
       signIn(token, clinic, user);
-      navigate('/', { replace: true });
+      navigate('/waitlist', { replace: true }); // the headline feature
     } catch (err) {
       setError(toApiError(err).message);
       setStartingDemo(null);
@@ -74,8 +74,12 @@ export const LoginPage = () => {
       {IS_DEMO && (
         <div className="space-y-3">
           <p className="text-sm text-slate-600">
-            Open your own copy of a fictional clinic, with two weeks of lab orders, messages and calls. Change anything you like:
-            nobody else sees your copy, it's deleted after 24 hours, and no real text or email is ever sent.
+            Open your own copy of a fictional medical centre: three specialist waiting lists with six months of history, and two
+            weeks of lab orders, messages and calls. Change anything you like: nobody else sees your copy, it's deleted after
+            24 hours, and no real text or email is ever sent.
+          </p>
+          <p className="text-sm text-slate-600">
+            To see what a patient sees, open anyone on the waiting list and choose <strong>New private link</strong>.
           </p>
           {error && <Alert>{error}</Alert>}
           {slowStart && (

@@ -5,12 +5,14 @@ import { toPatientInsert } from '../models/Patient';
 import { toTestOrderInsert } from '../models/TestOrder';
 import { phoneHash } from '../services/smsOptOut';
 import { generateApiKey } from '../middleware/auth';
+import { seedDemoWaitlists } from './waitlist';
 
 // ============================================
 // DEMO CLINIC
 // ============================================
-// Builds one entirely FAKE clinic with two weeks of history, relative to today: staff, lab orders added by hand,
-// messages that were delivered, failed, opted out or cancelled, logged calls and a matching audit trail.
+// Builds one entirely FAKE medical centre with history, relative to today: staff, two weeks of lab orders added by
+// hand, messages that were delivered, failed, opted out or cancelled, logged calls, three specialist waiting lists
+// with six months of history (demo/waitlist.ts), and a matching audit trail.
 // Used by `npm run demo` (scripts/demo.ts) and, in DEMO_MODE, by the public demo, which builds a fresh copy
 // for each visitor. Names are invented, phone numbers are in the 555-01xx range reserved for fiction,
 // and emails use example.com. The data is the same every time (seeded random), apart from the dates.
@@ -21,7 +23,7 @@ export interface DemoOptions {
   password: string;
   emailTag?: string; // keeps the other staff's emails unique when several copies exist, e.g. "+a1b2"
   clinicEmail?: string; // clinic emails are unique too
-  createdAt?: Date; // when the clinic "signed up"; defaults to 60 days ago
+  createdAt?: Date; // when the clinic "signed up"; defaults to 220 days ago
 }
 
 export interface DemoClinic {
@@ -53,9 +55,10 @@ const build = async (db: Knex.Transaction, options: DemoOptions): Promise<DemoCl
   const between = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
 
   // ---- Clinic time: the instant a wall-clock time happens in the clinic's timezone ----
+  // One formatter for the whole seed: making one is slow, and the waiting lists ask for thousands of clinic times
+  const clinicClock = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' });
   const offsetAt = (instant: Date) => {
-    const p = new Intl.DateTimeFormat('en-US', { timeZone: TIMEZONE, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric', second: 'numeric' })
-      .formatToParts(instant);
+    const p = clinicClock.formatToParts(instant);
     const get = (type: string) => Number(p.find((x) => x.type === type)!.value);
     return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second')) - Math.floor(instant.getTime() / 1000) * 1000;
   };
@@ -84,7 +87,7 @@ const build = async (db: Knex.Transaction, options: DemoOptions): Promise<DemoCl
   // [name, turnaround hours, weight]
   type TestDef = [string, number, number];
   const SETUP = french ? {
-    clinicName: 'Clinique médicale du Plateau',
+    clinicName: 'Centre médical du Plateau',
     clinicPhone: '+15145550100',
     replyTo: 'accueil@example.com',
     language: 'fr',
@@ -100,7 +103,7 @@ const build = async (db: Knex.Transaction, options: DemoOptions): Promise<DemoCl
       ['TSH', 48, 3], ["Analyse d'urine", 24, 3], ['Ferritine', 48, 2], ['Vitamine B12', 72, 2], ['Culture de gorge', 48, 1],
     ] as TestDef[],
   } : {
-    clinicName: 'Riverside Family Medicine',
+    clinicName: 'Riverside Medical Centre',
     clinicPhone: '+14165550100',
     replyTo: 'frontdesk@example.com',
     language: 'en',
@@ -147,7 +150,7 @@ const build = async (db: Knex.Transaction, options: DemoOptions): Promise<DemoCl
     const [clinic] = await db('clinics').insert({
       name: SETUP.clinicName, email: options.clinicEmail ?? SETUP.replyTo, timezone: TIMEZONE, ehr_system: 'none', language: SETUP.language, province: SETUP.province,
       phone: SETUP.clinicPhone, reply_to_email: SETUP.replyTo, // fictional 555-01xx number
-      api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, created_at: options.createdAt ?? addDays(new Date(), -60),
+      api_key_hash: apiKey.hash, api_key_prefix: apiKey.prefix, created_at: options.createdAt ?? addDays(new Date(), -220), // before the waiting lists' six months of history
     }).returning('*');
 
     const hash = (p: string) => bcrypt.hashSync(p, 10);
@@ -302,6 +305,11 @@ const build = async (db: Knex.Transaction, options: DemoOptions): Promise<DemoCl
         if (at < now) audit.push({ occurred_at: at, actor_type: 'user', actor_id: user.id, clinic_id: clinic.id, action: 'login', resource: 'user', resource_id: user.id, ip_address: ip });
       }
     }
+    await seedDemoWaitlists({
+      db, clinicId: clinic.id, french, now, today, random, pick, between, clinicTime,
+      firstNames: SETUP.first, lastNames: SETUP.last, areaCodes: SETUP.areaCodes, staff: callers, ipOf, audit,
+    });
+
     audit.push({ occurred_at: addDays(now, -3), actor_type: 'user', actor_id: dana.id, clinic_id: clinic.id, action: 'create', resource: 'user',
       resource_id: users[3].id, new_value: { role: 'staff', invited: true }, ip_address: '10.0.4.17' });
     for (let i = 0; i < audit.length; i += 200) await db('audit_trail').insert(audit.slice(i, i + 200));
