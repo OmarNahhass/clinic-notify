@@ -6,7 +6,7 @@ import {
   REMOVE_REASONS, RemoveReason, removeEntry,
 } from '../../api/waitlist';
 import { useSession } from '../../auth/session';
-import { formatDateTime } from '../../utils/clinicTime';
+import { clinicTimeToIso, formatDateTime } from '../../utils/clinicTime';
 import {
   describeEvent, formatEstimate, MESSAGE_KIND_LABELS, formatReferralDate, PRIORITY_INFO, PRIORITY_REASON_LABELS, PRIORITY_STYLES, REMOVE_REASON_LABELS,
 } from '../../utils/waitlist';
@@ -129,10 +129,10 @@ export const EntryDialog = ({ entryId, onClose }: { entryId: string; onClose: ()
 
         {action === 'book' && (
           <div className="space-y-3 rounded-md p-3 ring-1 ring-slate-200">
-            <TextField label="Appointment" type="datetime-local" value={bookedFor} onChange={(e) => setBookedFor(e.target.value)} />
+            <TextField label="Appointment" hint={`Clinic time (${timeZone.replace(/_/g, ' ')})`} type="datetime-local" value={bookedFor} onChange={(e) => setBookedFor(e.target.value)} />
             <div className="flex gap-2">
               <Button disabled={run.isPending || !bookedFor}
-                onClick={() => run.mutate(() => bookEntry(entry.id, new Date(bookedFor).toISOString()))}>Book</Button>
+                onClick={() => run.mutate(() => bookEntry(entry.id, clinicTimeToIso(bookedFor, timeZone)))}>Book</Button>
               <Button variant="secondary" onClick={() => setAction(null)}>Cancel</Button>
             </div>
           </div>

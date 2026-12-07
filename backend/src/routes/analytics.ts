@@ -3,12 +3,14 @@ import Joi from 'joi';
 import { db } from '../services/database';
 import { auditRequest } from '../services/audit';
 import { authenticate } from '../middleware/auth';
-import { asyncHandler, ValidationError } from '../middleware/errorHandler';
+import { asyncHandler, NotFoundError, ValidationError } from '../middleware/errorHandler';
+import { PRIORITIES, Priority, TARGET_DAYS } from '../services/waitlist/estimate';
 
 // ============================================
 // ANALYTICS ROUTES  (mounted at /api/v1/analytics)
 // ============================================
 //   GET /dashboard?from=&to=   aggregate metrics for the clinic dashboard (default: last 30 days)
+//   GET /waitlist?serviceId=&weeks=   waiting list: waits against targets, throughput, list growth
 //
 // Counts and rates only: no patient, contact or order identifiers ever leave this route.
 // Notifications are counted by scheduled_for, callbacks by call_time, both within [from, to).
@@ -135,6 +137,109 @@ router.get(
         coverageRate: rate(called, notified),
       },
       topTestTypes: testTypeRows.map((r) => ({ testType: r.test_type, count: Number(r.count) })),
+    });
+  })
+);
+
+// ============================================
+// WAITING LIST INSIGHT  (docs/WAITLIST.md, phase 5)
+// ============================================
+//   GET /waitlist?serviceId=&weeks=26
+// How long patients wait against the provincial targets for their priority, how many are past them, how many
+// the clinic sees each week, and whether the list is growing. Counts and durations only, like the dashboard.
+// "On the list" means not yet seen: waiting or booked. A wait is referral to seen, in whole days.
+
+const WEEK_MS = 7 * 86_400_000;
+const waitlistQuery = Joi.object({
+  serviceId: Joi.string().uuid(),
+  weeks: Joi.number().integer().valid(12, 26, 52).default(26),
+});
+
+const days = (from: Date, to: Date) => Math.max(0, Math.floor((to.getTime() - from.getTime()) / 86_400_000));
+// Nearest-rank percentile of a sorted list; null when empty
+const percentile = (sorted: number[], p: number) => (sorted.length === 0 ? null : sorted[Math.max(0, Math.ceil(p * sorted.length) - 1)]);
+const sortNumbers = (values: number[]) => [...values].sort((a, b) => a - b);
+
+router.get(
+  '/waitlist',
+  authenticate(['jwt']),
+  asyncHandler(async (req: Request, res: Response) => {
+    const { error, value } = waitlistQuery.validate(req.query, { abortEarly: false });
+    if (error) throw ValidationError('Invalid query parameters', error.details.map((d) => ({ field: d.path.join('.'), message: d.message })));
+    const clinicId = req.auth!.clinicId;
+    const now = new Date();
+    const start = new Date(now.getTime() - value.weeks * WEEK_MS);
+
+    if (value.serviceId) {
+      const service = await db('waitlist_services').where({ id: value.serviceId, clinic_id: clinicId }).first('id');
+      if (!service) throw NotFoundError('Service not found');
+    }
+    // Everyone still on the list, or who left it during the period (they count toward the weekly numbers)
+    const rows: { priority: Priority; status: string; referred_at: Date; created_at: Date; seen_at: Date | null; removed_at: Date | null }[] =
+      await db('waitlist_entries')
+        .where({ clinic_id: clinicId })
+        .modify((q) => { if (value.serviceId) q.where({ service_id: value.serviceId }); })
+        .where((q) => q.whereIn('status', ['waiting', 'booked']).orWhere('seen_at', '>=', start).orWhere('removed_at', '>=', start))
+        .select('priority', 'status', 'referred_at', 'created_at', 'seen_at', 'removed_at');
+
+    const open = rows.filter((r) => r.status === 'waiting' || r.status === 'booked');
+    const seen = rows.filter((r) => r.seen_at && r.seen_at >= start);
+
+    const byPriority = PRIORITIES.map((priority) => {
+      const target = TARGET_DAYS[priority];
+      const waits = sortNumbers(open.filter((r) => r.priority === priority).map((r) => days(r.referred_at, now)));
+      const seenWaits = sortNumbers(seen.filter((r) => r.priority === priority).map((r) => days(r.referred_at, r.seen_at!)));
+      const withinTarget = seenWaits.filter((d) => d <= target).length;
+      return {
+        priority,
+        targetDays: target,
+        onList: waits.length,
+        overTarget: waits.filter((d) => d > target).length,
+        medianDaysWaiting: percentile(waits, 0.5),
+        longestDaysWaiting: waits.length > 0 ? waits[waits.length - 1] : null,
+        seen: seenWaits.length,
+        seenWithinTarget: withinTarget,
+        seenWithinTargetRate: rate(withinTarget, seenWaits.length),
+        medianWaitDays: percentile(seenWaits, 0.5),
+        p90WaitDays: percentile(seenWaits, 0.9),
+      };
+    });
+
+    // Week by week, oldest first: added to the list, seen, removed, and how many were on it at the week's end
+    const closedAt = (r: (typeof rows)[number]) => r.seen_at ?? r.removed_at;
+    const weeks = Array.from({ length: value.weeks }, (_, i) => {
+      const from = new Date(start.getTime() + i * WEEK_MS);
+      const to = new Date(from.getTime() + WEEK_MS);
+      const inWeek = (d: Date | null) => d !== null && d >= from && d < to;
+      return {
+        weekStart: from,
+        added: rows.filter((r) => inWeek(r.created_at)).length,
+        seen: rows.filter((r) => inWeek(r.seen_at)).length,
+        removed: rows.filter((r) => inWeek(r.removed_at)).length,
+        onList: rows.filter((r) => r.created_at < to && !(closedAt(r) && closedAt(r)! < to)).length,
+      };
+    });
+
+    const overTarget = byPriority.reduce((n, p) => n + p.overTarget, 0);
+    const seenWithinTarget = byPriority.reduce((n, p) => n + p.seenWithinTarget, 0);
+    const allSeenWaits = sortNumbers(seen.map((r) => days(r.referred_at, r.seen_at!)));
+
+    await auditRequest(req, { action: 'read', resource: 'waitlist_entry',
+      newValue: { analytics: 'waitlist', service_id: value.serviceId ?? 'all', weeks: value.weeks } });
+
+    res.json({
+      range: { from: start, to: now, weeks: value.weeks },
+      onList: open.length,
+      overTarget,
+      overTargetRate: rate(overTarget, open.length),
+      seen: seen.length,
+      seenPerWeek: Math.round((seen.length / value.weeks) * 10) / 10,
+      seenWithinTargetRate: rate(seenWithinTarget, seen.length),
+      medianWaitDays: percentile(allSeenWaits, 0.5),
+      // Net change over the period: positive means the list grew
+      listChange: weeks[weeks.length - 1].onList - (rows.filter((r) => r.created_at < start && !(closedAt(r) && closedAt(r)! < start)).length),
+      byPriority,
+      weeks,
     });
   })
 );

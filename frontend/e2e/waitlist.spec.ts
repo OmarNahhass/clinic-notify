@@ -1,7 +1,10 @@
 import { expect, test } from '@playwright/test';
-import { login, noSidewaysScroll, seedClinic, seedUser } from './support/fixtures';
+import { db, login, noSidewaysScroll, seedClinic, seedUser } from './support/fixtures';
 
 // The transparent waiting list: staff screens (docs/WAITLIST.md)
+
+// A stat tile's big number: the line right after its label
+const tileValue = (page: import('@playwright/test').Page, label: string) => page.getByText(label, { exact: true }).locator('xpath=following-sibling::p[1]');
 
 const addReferral = async (page: import('@playwright/test').Page, priority: string, phone: string) => {
   await page.getByRole('button', { name: 'Add referral' }).click();
@@ -142,4 +145,37 @@ test('patients follow their place through their private link, in English or Fren
   await patient.goto(link.replace(/[A-Za-z0-9_-]{32}$/, 'x'.repeat(32)));
   await expect(patient.getByText('This link doesn\'t work')).toBeVisible();
   await patientContext.close();
+});
+
+test('the waiting list report compares waits with the targets, week by week', async ({ page }) => {
+  const account = await seedClinic();
+  const ago = (days: number) => new Date(Date.now() - days * 86_400_000);
+  const [service] = await db('waitlist_services').insert({ clinic_id: account.clinicId, name: 'Rheumatology', weekly_capacity: 5, created_at: ago(200) }).returning('id');
+  // 30 referrals over the last 3 months; every other one has been seen, the rest still wait
+  const priorities = ['B', 'C', 'D', 'D', 'E'];
+  for (let i = 0; i < 30; i++) {
+    const [patient] = await db('patients').insert({ clinic_id: account.clinicId, ehr_patient_id_hash: `insight-${account.clinicId}-${i}` }).returning('id');
+    const referred = 3 * i + 5;
+    await db('waitlist_entries').insert({
+      clinic_id: account.clinicId, service_id: service.id, patient_id: patient.id, priority: priorities[i % 5],
+      referred_at: ago(referred), created_at: ago(referred), status_token_hash: `insight-${account.clinicId}-${i}`,
+      ...(i % 2 === 0 ? { status: 'seen', seen_at: ago(2 * i + 1) } : { status: 'waiting' }),
+    });
+  }
+
+  await login(page, account.admin.email);
+  await page.getByRole('link', { name: 'Analytics' }).click();
+  await page.getByRole('tab', { name: 'Waiting list' }).click();
+  await expect(page).toHaveURL(/view=waitlist/);
+  await expect(tileValue(page, 'On the list')).toHaveText('15');
+  await expect(page.getByText('Waiting now, by priority')).toBeVisible();
+  await page.screenshot({ path: 'e2e/.output/waitlist-insight.png', fullPage: true });
+
+  // Every chart has a table: the priority chart lists each priority's target and waits
+  const card = page.locator('section', { has: page.getByText('Waiting now, by priority') });
+  await card.getByRole('button', { name: 'Show table' }).click();
+  await expect(card.getByRole('row', { name: /^D 3 months/ })).toBeVisible();
+  await page.getByRole('button', { name: '12 weeks' }).click();
+  await expect(page.getByText('Share of patients seen in the last 12 weeks', { exact: false })).toBeVisible();
+  await noSidewaysScroll(page);
 });

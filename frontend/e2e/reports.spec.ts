@@ -35,7 +35,7 @@ test('analytics: n/a when empty, real numbers once messages go out, and every ch
 
   const outcomes = page.locator('section', { hasText: 'Call outcomes' });
   await outcomes.getByRole('button', { name: 'Show table' }).click();
-  const count = (label: string) => outcomes.locator('tr', { hasText: label }).locator('td').nth(1);
+  const count = (label: string) => outcomes.locator('tr', { hasText: label }).locator('td').first();
   await expect(count('Reached')).toHaveText('1');
   await expect(count('Voicemail')).toHaveText('1');
   await expect(count('No answer')).toHaveText('0');

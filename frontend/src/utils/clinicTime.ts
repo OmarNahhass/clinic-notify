@@ -21,6 +21,17 @@ const startOfDay = (year: number, month: number, day: number, timeZone: string):
   return new Date(wallClock - offsetAt(new Date(first), timeZone));
 };
 
+// "2030-03-04T10:30" (a datetime-local input) read as clinic wall-clock time, as an ISO instant.
+// Same two passes as startOfDay, so a time near a daylight-saving change lands right.
+export const clinicTimeToIso = (local: string, timeZone: string): string => {
+  const [date, time] = local.split('T');
+  const [y, m, d] = date.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const wallClock = Date.UTC(y, m - 1, d, hh, mm);
+  const first = wallClock - offsetAt(new Date(wallClock), timeZone);
+  return new Date(wallClock - offsetAt(new Date(first), timeZone)).toISOString();
+};
+
 const parseDay = (day: string) => day.split('-').map(Number) as [number, number, number];
 
 export const todayIn = (timeZone: string, now = new Date()): string =>

@@ -405,6 +405,33 @@ Notifications are counted by when they were scheduled to send; callbacks by call
 
 ---
 
+### GET /analytics/waitlist
+
+Waiting list insight: waits against the provincial target for each priority (A 3 days, B 10, C 28, D 90, E 365), throughput and list growth. JWT only. Counts and durations only, nothing about an individual patient.
+
+| Query | |
+|---|---|
+| `serviceId` | One service; every service of the clinic if left out (`404` if it isn't the clinic's) |
+| `weeks` | `12`, `26` (default) or `52` |
+
+"On the list" means not yet seen (waiting or booked). A wait is referral to seen, in whole days; medians and the 90th percentile are nearest-rank, and `null` when there is nothing to measure.
+
+```json
+{
+  "range": { "from": "…", "to": "…", "weeks": 26 },
+  "onList": 15, "overTarget": 5, "overTargetRate": 0.333,
+  "seen": 15, "seenPerWeek": 0.6, "seenWithinTargetRate": 0.8, "medianWaitDays": 18,
+  "listChange": 15,
+  "byPriority": [
+    { "priority": "D", "targetDays": 90, "onList": 6, "overTarget": 0, "medianDaysWaiting": 40, "longestDaysWaiting": 80,
+      "seen": 6, "seenWithinTarget": 6, "seenWithinTargetRate": 1, "medianWaitDays": 24, "p90WaitDays": 31 }
+  ],
+  "weeks": [ { "weekStart": "…", "added": 3, "seen": 2, "removed": 0, "onList": 14 } ]
+}
+```
+
+`listChange` is how many more (or fewer, if negative) are on the list now than when the period began. Weeks are 7-day periods ending now, oldest first.
+
 ## Admin
 
 ### GET /admin/audit-logs

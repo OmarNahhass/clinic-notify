@@ -1,97 +1,22 @@
-import { ReactNode, useState } from 'react';
+import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Bar, BarChart, CartesianGrid, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { Dashboard, fetchDashboard } from '../api/analytics';
 import { toApiError } from '../api/client';
 import { CALL_OUTCOME_LABELS, CALL_OUTCOMES } from '../api/notifications';
 import { useSession } from '../auth/session';
 import { Alert, Button } from '../components/ui';
+import {
+  AXIS_TEXT, BAR_THICKNESS, ChartCard, ChartTooltip, count, GRID, MARK, percent, RankedBars, Row, tableOf, Tile,
+} from '../components/charts';
+import { WaitlistInsight } from '../components/waitlist/WaitlistInsight';
 import { addDays, dayRange, todayIn } from '../utils/clinicTime';
 
 // Counts and rates only: this page never receives anything about an individual patient.
+// Two reports: lab callbacks (messages and calls) and the waiting list (waits against targets).
 
 const RANGES = [7, 30, 90] as const;
-
-// Passes the chart palette check against the white card; the darker button teal reads as gray at chart scale
-const MARK = '#0d9488';
-const GRID = '#e2e8f0';
-const AXIS_TEXT = { fill: '#64748b', fontSize: 12 };
-const VALUE_TEXT = { fill: '#334155', fontSize: 12 };
-const BAR_THICKNESS = 20;
-
-const percent = (rate: number | null) => (rate === null ? 'n/a' : `${Math.round(rate * 1000) / 10}%`);
-const count = (n: number) => n.toLocaleString('en-US');
-
-const Tile = ({ label, value, note }: { label: string; value: string; note: string }) => (
-  <div className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
-    <p className="text-sm text-slate-600">{label}</p>
-    <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-    <p className="mt-1 text-xs text-slate-500">{note}</p>
-  </div>
-);
-
-interface Row {
-  label: string;
-  value: number;
-}
-
-const ChartTooltip = ({ active, payload, unit }: { active?: boolean; payload?: { payload: Row }[]; unit: string }) => {
-  if (!active || !payload?.length) return null;
-  const { label, value } = payload[0].payload;
-  return (
-    <div className="rounded-md bg-white px-3 py-2 text-xs shadow-md ring-1 ring-slate-200">
-      <p className="font-medium text-slate-900">{label}</p>
-      <p className="text-slate-600">{count(value)} {unit}</p>
-    </div>
-  );
-};
-
-// Every chart can switch to a table, so no number depends on seeing or hovering a bar
-const ChartCard = ({ title, subtitle, rows, unit, children }: { title: string; subtitle: string; rows: Row[]; unit: string; children: ReactNode }) => {
-  const [asTable, setAsTable] = useState(false);
-  const empty = rows.every((r) => r.value === 0);
-  return (
-    <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-semibold">{title}</h2>
-          <p className="text-xs text-slate-500">{subtitle}</p>
-        </div>
-        {!empty && (
-          <button type="button" onClick={() => setAsTable((v) => !v)} className="shrink-0 text-xs font-medium text-teal-800 hover:underline">
-            {asTable ? 'Show chart' : 'Show table'}
-          </button>
-        )}
-      </div>
-      {empty ? (
-        <p className="py-10 text-center text-sm text-slate-500">No data in this period.</p>
-      ) : asTable ? (
-        <table className="w-full text-sm">
-          <tbody className="divide-y divide-slate-100">
-            {rows.map((r) => (
-              <tr key={r.label}><td className="py-1.5 text-slate-700">{r.label}</td><td className="py-1.5 text-right tabular-nums">{count(r.value)}</td></tr>
-            ))}
-          </tbody>
-          <caption className="sr-only">{title}, {unit}</caption>
-        </table>
-      ) : children}
-    </section>
-  );
-};
-
-// Horizontal bars with the value at the tip, so no axis is needed
-const RankedBars = ({ rows, unit, labelWidth }: { rows: Row[]; unit: string; labelWidth: number }) => (
-  <ResponsiveContainer width="100%" height={rows.length * 36 + 8}>
-    <BarChart data={rows} layout="vertical" margin={{ top: 0, right: 40, bottom: 0, left: 0 }}>
-      <XAxis type="number" hide domain={[0, 'dataMax']} />
-      <YAxis type="category" dataKey="label" width={labelWidth} tick={AXIS_TEXT} axisLine={false} tickLine={false} interval={0} />
-      <Tooltip content={<ChartTooltip unit={unit} />} cursor={{ fill: '#f1f5f9' }} />
-      <Bar dataKey="value" fill={MARK} barSize={BAR_THICKNESS} radius={[0, 4, 4, 0]} isAnimationActive={false} minPointSize={2}>
-        <LabelList dataKey="value" position="right" style={VALUE_TEXT} formatter={(v: number) => count(v)} />
-      </Bar>
-    </BarChart>
-  </ResponsiveContainer>
-);
 
 // Every hour messages can go out (8 AM to 9 PM clinic time), with quiet hours zero-filled only if something was
 // sent then, so an hour with no messages shows as a gap rather than disappearing
@@ -124,7 +49,7 @@ const Report = ({ data }: { data: Dashboard }) => {
         <Tile label="Average text delivery" value={n.avgSmsDeliveryMinutes === null ? 'n/a' : `${n.avgSmsDeliveryMinutes} min`} note="From sent to carrier-confirmed" />
       </div>
 
-      <ChartCard title="Messages by hour" subtitle={`Hour sent, ${data.range.timezone.replace(/_/g, ' ')} time`} rows={hours} unit="messages">
+      <ChartCard title="Messages by hour" subtitle={`Hour sent, ${data.range.timezone.replace(/_/g, ' ')} time`} table={tableOf(hours, 'Messages')} empty={hours.every((r) => r.value === 0)}>
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={hours} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
             <CartesianGrid vertical={false} stroke={GRID} />
@@ -137,10 +62,10 @@ const Report = ({ data }: { data: Dashboard }) => {
       </ChartCard>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartCard title="Call outcomes" subtitle="Logged callbacks in this period" rows={outcomes} unit="calls">
+        <ChartCard title="Call outcomes" subtitle="Logged callbacks in this period" table={tableOf(outcomes, 'Calls')} empty={outcomes.every((r) => r.value === 0)}>
           <RankedBars rows={outcomes} unit="calls" labelWidth={100} />
         </ChartCard>
-        <ChartCard title="Most common tests" subtitle="Top 10 by number of notifications" rows={tests} unit="notifications">
+        <ChartCard title="Most common tests" subtitle="Top 10 by number of notifications" table={tableOf(tests, 'Notifications')} empty={tests.length === 0}>
           <RankedBars rows={tests} unit="notifications" labelWidth={130} />
         </ChartCard>
       </div>
@@ -148,7 +73,7 @@ const Report = ({ data }: { data: Dashboard }) => {
   );
 };
 
-export const AnalyticsPage = () => {
+const CallbacksReport = () => {
   const { clinic } = useSession();
   const timeZone = clinic!.timezone;
   const [days, setDays] = useState<(typeof RANGES)[number]>(30);
@@ -166,19 +91,43 @@ export const AnalyticsPage = () => {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold">Analytics</h1>
-        <div className="flex gap-2" role="group" aria-label="Time period">
-          {RANGES.map((r) => (
-            <Button key={r} variant={r === days ? 'primary' : 'secondary'} aria-pressed={r === days} onClick={() => setDays(r)}>
-              {r} days
-            </Button>
-          ))}
-        </div>
+      <div className="flex gap-2" role="group" aria-label="Time period">
+        {RANGES.map((r) => (
+          <Button key={r} variant={r === days ? 'primary' : 'secondary'} aria-pressed={r === days} onClick={() => setDays(r)}>
+            {r} days
+          </Button>
+        ))}
       </div>
       {report.isError && <Alert>Couldn't load analytics. {toApiError(report.error).message}</Alert>}
       {report.isPending && <p className="text-sm text-slate-500">Loading…</p>}
       {report.data && <Report data={report.data} />}
+    </div>
+  );
+};
+
+const VIEWS = [
+  { id: 'callbacks', label: 'Lab callbacks' },
+  { id: 'waitlist', label: 'Waiting list' },
+] as const;
+
+export const AnalyticsPage = () => {
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') === 'waitlist' ? 'waitlist' : 'callbacks';
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold">Analytics</h1>
+        <div role="tablist" aria-label="Report" className="flex gap-1 rounded-md bg-slate-100 p-1">
+          {VIEWS.map((v) => (
+            <button key={v.id} role="tab" type="button" aria-selected={view === v.id} onClick={() => setParams(v.id === 'callbacks' ? {} : { view: v.id })}
+              className={`rounded px-3 py-1.5 text-sm font-medium ${view === v.id ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === 'callbacks' ? <CallbacksReport /> : <WaitlistInsight />}
     </div>
   );
 };
