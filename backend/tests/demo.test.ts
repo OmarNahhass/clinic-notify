@@ -11,6 +11,9 @@ import { createClinic, resetDb, serve } from './helpers';
 
 // The public demo (DEMO_MODE): a fresh fake clinic per visitor, deleted after a day, and never a real message
 
+// Each demo copy is six months of history and takes a few seconds to build, so Jest's usual 5 seconds isn't enough
+jest.setTimeout(30_000);
+
 const setDemoMode = (on: boolean) => { (env as { DEMO_MODE: boolean }).DEMO_MODE = on; };
 
 describe('public demo', () => {
