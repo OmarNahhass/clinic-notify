@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Clinic Notify: patients know when you'll call about their results</title>
-  <meta name="description" content="Clinic Notify texts or emails patients when their test results are expected and when your team will call, so they don't have to phone and ask. For Canadian clinics, in English and French.">
+  <title>Clinic Notify: patients can see where they are in line</title>
+  <meta name="description" content="A waiting list for specialist clinics. Each patient gets a private page with their place in line, an estimated wait, and a plain explanation when it changes. In English and French.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="alternate" hreflang="en" href="https://clinicnotify.ca/">
   <link rel="alternate" hreflang="fr" href="https://clinicnotify.ca/fr/">
   <meta property="og:title" content="Clinic Notify">
-  <meta property="og:description" content="Patients know when you'll call about their results, so they don't have to ask.">
+  <meta property="og:description" content="Patients can see where they are in line, so they don't have to ask.">
   <meta property="og:url" content="https://clinicnotify.ca/">
   <meta property="og:type" content="website">
   <link rel="stylesheet" href="/styles.css">
@@ -30,23 +30,29 @@
     <div class="hero">
       <div class="wrap">
         <div>
-          <p class="eyebrow">For Canadian clinics</p>
-          <h1>Patients know when you'll call. So they don't have to ask.</h1>
+          <p class="eyebrow">For specialist clinics in Quebec and across Canada</p>
+          <h1>Patients can see where they are in line. So they don't have to ask.</h1>
           <p class="lede">
-            When a test is ordered, Clinic Notify texts or emails the patient to say when the results should be back
-            and when your team will call them. Fewer "are my results in yet?" calls for your front desk.
+            Clinic Notify runs your waiting list and gives each referred patient a private page with their place in line,
+            an estimated wait, and a plain explanation when it changes.
           </p>
-          <a class="button" href="mailto:hello@clinicnotify.ca?subject=Clinic%20Notify%20for%20our%20clinic">Try it in your clinic</a>
-          <p class="cta-note">Email hello@clinicnotify.ca. You'll hear back from a person, not a sales funnel.</p>
+          <div class="actions">
+            <a class="button" href="https://clinic-notify-demo.omarnahhas.workers.dev">Try the live demo</a>
+            <a class="button secondary" href="mailto:hello@clinicnotify.ca?subject=Clinic%20Notify%20for%20our%20clinic">Email us</a>
+          </div>
+          <p class="cta-note">The demo is a fictional clinic, and your copy is deleted after 24 hours. The first visit can take about a minute to start.</p>
         </div>
 
-        <figure class="phone" aria-label="Example text message a patient receives">
-          <p class="from"><strong>Maple Family Clinic</strong>Text message</p>
-          <p class="bubble">
-            Maple Family Clinic: Your test results are expected by Wed, Sep 30. We'll call you Thu, Oct 1, 10 AM - 12 PM
-            from (416) 555-0123. Reply STOP to opt out
-          </p>
-          <figcaption class="caption">Example. The message never names the test.</figcaption>
+        <figure class="phone" aria-label="Example of a patient's private page">
+          <p class="from"><strong>Maple Specialist Clinic</strong>Your place on the waiting list</p>
+          <div class="place">
+            <p class="big">You are #12 of 48</p>
+            <p>among patients with priority D (routine)</p>
+            <p class="label">Estimated wait</p>
+            <p class="big">5 to 8 weeks</p>
+            <p>3 more urgent patients are also waiting. They are seen first.</p>
+          </div>
+          <figcaption class="caption">Example. The page shows no names, and nothing about other patients except how many are waiting.</figcaption>
         </figure>
       </div>
     </div>
@@ -54,35 +60,70 @@
     <section aria-labelledby="how">
       <div class="wrap">
         <h2 id="how">How it works</h2>
-        <p class="section-intro">It fits around what your team already does. No new hardware, nothing for patients to install.</p>
+        <p class="section-intro">Your team keeps one list. Patients have nothing to install and no password to remember.</p>
         <ol class="steps">
           <li>
             <span class="num" aria-hidden="true">1</span>
-            <h3>A test is ordered</h3>
-            <p>Your front desk types it in: the test, when results are due, and how to reach the patient. Direct EMR connections are in development.</p>
+            <h3>You add the referral</h3>
+            <p>Staff enter the priority the referring doctor chose, from A (within 3 days) to E (within a year), and how to reach the patient.</p>
           </li>
           <li>
             <span class="num" aria-hidden="true">2</span>
-            <h3>The patient is told</h3>
-            <p>They get a text or email with the day results are expected and a two-hour window when you'll call.</p>
+            <h3>The patient gets a private link</h3>
+            <p>It comes by text or email. They hear from you again when their estimate really changes, when they're nearly at the top, and when they're booked.</p>
           </li>
           <li>
             <span class="num" aria-hidden="true">3</span>
-            <h3>Your team calls</h3>
-            <p>Staff see the day's callbacks in one list and record how each call went: reached, voicemail, no answer.</p>
+            <h3>Your team works the list</h3>
+            <p>Patients appear in order: priority first, then referral date. Anyone past the target for their priority stands out.</p>
           </li>
         </ol>
+      </div>
+    </section>
+
+    <section aria-labelledby="honest">
+      <div class="wrap">
+        <h2 id="honest">Honest about the wait</h2>
+        <p class="section-intro">Clinic Notify can't make the line shorter. It can tell patients the truth about it.</p>
+        <ul class="points">
+          <li>
+            <h3>A range, not a promise</h3>
+            <p>Estimates come from how many patients your clinic saw in recent weeks. Until there's enough history, they use the weekly number you plan to see.</p>
+          </li>
+          <li>
+            <h3>Every change is explained</h3>
+            <p>If a more urgent patient is referred and the wait gets longer, the patient's page says so.</p>
+          </li>
+          <li>
+            <h3>A list that stays up to date</h3>
+            <p>Patients are asked every 8 weeks if they still need the appointment. If they don't, they can leave the list, and everyone behind them moves up.</p>
+          </li>
+          <li>
+            <h3>You see how you're doing</h3>
+            <p>Reports show waits against the target for each priority, patients seen each week, and whether the list is growing.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section aria-labelledby="results">
+      <div class="wrap">
+        <h2 id="results">Also for lab results</h2>
+        <p class="section-intro last">
+          When a test is ordered, Clinic Notify can tell the patient when the results are expected and give them a two-hour window
+          for your call. Staff get each day's calls in one list. Messages never name the test or give the result.
+        </p>
       </div>
     </section>
 
     <section aria-labelledby="privacy">
       <div class="wrap">
         <h2 id="privacy">Built around patient privacy</h2>
-        <p class="section-intro">Texts show up on lock screens, so we say as little as possible and keep even less.</p>
+        <p class="section-intro">Texts show up on lock screens, so we say as little as possible.</p>
         <ul class="points">
           <li>
-            <h3>Never the test, never the result</h3>
-            <p>Messages only say when to expect results and your call. Nothing clinical, not even the patient's name.</p>
+            <h3>Nothing revealing in a message</h3>
+            <p>Waiting list messages never mention the specialty, the priority or the patient's name. The private link shows the rest.</p>
           </li>
           <li>
             <h3>Contact details are encrypted</h3>
@@ -90,11 +131,11 @@
           </li>
           <li>
             <h3>Deleted when no longer needed</h3>
-            <p>Patient contact details are erased after 90 days without a new test. Every access is recorded in an audit log.</p>
+            <p>Once a patient is off the list, their contact details are erased after 90 days without activity. Access to patient records is logged.</p>
           </li>
           <li>
             <h3>English and French</h3>
-            <p>Each clinic picks a language, and each patient can have their own. Replying STOP or ARRET ends the texts.</p>
+            <p>Staff screens, patient pages and messages work in both. Each patient can have their own language, and replying STOP or ARRET ends the texts.</p>
           </li>
         </ul>
       </div>
@@ -105,8 +146,8 @@
         <div class="status">
           <h2 id="contact-title">Early days, on purpose</h2>
           <p>
-            Clinic Notify is new. We're looking for a few Canadian clinics to try it with us and help shape it before a wider
-            launch. If your front desk spends too much time answering calls about results, we'd like to hear from you.
+            Clinic Notify is a working prototype. It hasn't been used with real patients yet. If you work in a specialist clinic
+            and your patients keep calling to ask how much longer, we'd like to hear from you.
           </p>
           <a class="button" href="mailto:hello@clinicnotify.ca?subject=Clinic%20Notify%20for%20our%20clinic">hello@clinicnotify.ca</a>
         </div>
