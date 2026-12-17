@@ -35,6 +35,31 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 
 ## How it works
 
+### The big picture
+
+```mermaid
+flowchart TB
+    staff(["Clinic staff"])
+    patient(["Patient"])
+    ehr(["Clinic's EHR"])
+    web["<b>Web app</b> (React)<br/>staff dashboard,<br/>patient's private page"]
+    api["<b>API</b> (Node.js, Express)<br/>waiting list, wait estimates,<br/>lab orders, analytics"]
+    db[("<b>PostgreSQL</b><br/>patients, estimates,<br/>queued messages,<br/>audit log")]
+    scheduler["<b>Scheduler</b><br/>sends due messages,<br/>refreshes estimates hourly"]
+    senders["<b>Twilio</b> (SMS)<br/><b>SendGrid</b> (email)"]
+
+    staff --> web
+    patient -->|"private link"| web
+    web <-->|"REST"| api
+    ehr -->|"webhook"| api
+    api <--> db
+    db <-->|"SKIP LOCKED"| scheduler
+    scheduler --> senders
+    senders -.->|"text or email"| patient
+```
+
+The scheduler runs inside the API server. Messages wait in the database until it sends them, so a slow or failed text never holds up staff, and is retried. Estimates are recalculated when a service's list changes, and every hour.
+
 ### The waiting list
 
 1. **Referral comes in.** Staff add it with the priority the referring doctor chose, A (within 3 days) to E (within a year), as in Quebec's referral system.
