@@ -5,6 +5,9 @@ import { resetPassword } from '../api/auth';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { Alert, AuthCard, Button, TextField } from '../components/ui';
+import { useText } from '../i18n';
+import { authText } from '../i18n/auth';
+import { commonText } from '../i18n/common';
 
 interface Form {
   password: string;
@@ -26,6 +29,8 @@ export const ResetPasswordPage = ({ invite = false }: { invite?: boolean }) => {
   const { register, handleSubmit, formState, getValues, setError } = useForm<Form>();
   const [formError, setFormError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const t = useText(authText);
+  const c = useText(commonText);
 
   const onSubmit = handleSubmit(async ({ password }) => {
     setFormError(null);
@@ -38,51 +43,51 @@ export const ResetPasswordPage = ({ invite = false }: { invite?: boolean }) => {
     } catch (err) {
       const apiError = toApiError(err);
       if (apiError.fields.length > 0) setError('password', { message: apiError.fields[0].message });
-      else setFormError(apiError.status === 429 ? 'Too many attempts. Try again in an hour.' : apiError.message);
+      else setFormError(apiError.status === 429 ? t.tooManyAttempts : apiError.message);
     }
   });
 
   const requestNew = invite
-    ? <span>Ask your clinic's admin to send the invitation again.</span>
-    : <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">Ask for a new link</Link>;
+    ? <span>{t.askAdminAgain}</span>
+    : <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">{t.askNewLink}</Link>;
 
   if (!token) {
     return (
-      <AuthCard title={invite ? 'Invitation link missing' : 'Reset link missing'} footer={requestNew}>
-        <p className="text-sm text-slate-700">Open the link from your email again, or ask for a new one.</p>
+      <AuthCard title={invite ? t.inviteMissing : t.resetMissing} footer={requestNew}>
+        <p className="text-sm text-slate-700">{t.openLinkAgain}</p>
       </AuthCard>
     );
   }
 
   if (done) {
     return (
-      <AuthCard title={invite ? "You're all set" : 'Password changed'}>
+      <AuthCard title={invite ? t.allSet : t.passwordChanged}>
         <div className="space-y-4">
           <p className="text-sm text-slate-700">
-            {invite ? 'Your password is set. Log in with your email and new password.' : 'Your new password is set. For safety, every device that was logged in has been logged out.'}
+            {invite ? t.inviteDone : t.resetDone}
           </p>
-          <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>Log in</Button>
+          <Button className="w-full" onClick={() => navigate('/login', { replace: true })}>{t.logIn}</Button>
         </div>
       </AuthCard>
     );
   }
 
   return (
-    <AuthCard title={invite ? 'Set up your account' : 'Choose a new password'} footer={formError ? requestNew : undefined}>
+    <AuthCard title={invite ? t.setUpAccount : t.chooseNewPassword} footer={formError ? requestNew : undefined}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="New password" type="password" autoComplete="new-password" autoFocus hint="12 to 72 characters"
+        <TextField label={t.newPassword} type="password" autoComplete="new-password" autoFocus hint={c.passwordHint}
           {...register('password', {
-            required: 'Choose a password',
-            minLength: { value: 12, message: 'At least 12 characters' },
-            maxLength: { value: 72, message: 'At most 72 characters' },
+            required: c.chooseAPassword,
+            minLength: { value: 12, message: c.atLeast(12) },
+            maxLength: { value: 72, message: c.atMost(72) },
           })}
           error={formState.errors.password?.message} />
-        <TextField label="Confirm new password" type="password" autoComplete="new-password"
-          {...register('confirm', { validate: (v) => v === getValues('password') || 'Passwords do not match' })}
+        <TextField label={t.confirmNewPassword} type="password" autoComplete="new-password"
+          {...register('confirm', { validate: (v) => v === getValues('password') || c.passwordsDiffer })}
           error={formState.errors.confirm?.message} />
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? 'Saving…' : invite ? 'Set password' : 'Set new password'}
+          {formState.isSubmitting ? c.saving : invite ? t.setPassword : t.setNewPassword}
         </Button>
       </form>
     </AuthCard>

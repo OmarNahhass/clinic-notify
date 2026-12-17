@@ -6,55 +6,41 @@ import { listUsers } from '../api/users';
 import { useSession } from '../auth/session';
 import { Alert, Button, SelectField } from '../components/ui';
 import { dayRange, formatDateTime } from '../utils/clinicTime';
+import { pick, useText } from '../i18n';
+import { adminText } from '../i18n/admin';
+import { commonText } from '../i18n/common';
 
 // The clinic's HIPAA audit trail. Values were redacted when written, so nothing here is PHI.
 
-const RESOURCE_LABELS: Record<AuditResource, string> = {
-  clinic: 'Clinic account',
-  patient: 'Patient',
-  test_order: 'Test order',
-  notification: 'Notification',
-  call_log: 'Call log',
-  audit_log: 'Audit log',
-  user: 'Staff account',
-  waitlist_service: 'Waiting list service',
-  waitlist_entry: 'Waiting list entry',
-};
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-const JOB_LABELS: Record<string, string> = {
-  'notification-scheduler': 'Message scheduler',
-  'retention-purge': '90-day purge',
-  'twilio-status-callback': 'Twilio delivery receipt',
-  'password-reset': 'Password reset email',
-  'patient-status-link': "Patient's status link",
-};
+const words = () => pick(adminText).audit;
+const actionLabel = (action: string) => words().action[action] ?? action;
 
 const actorLabel = (log: AuditLog) => {
-  if (log.actorType === 'user') return log.actorName ?? 'Staff member';
-  if (log.actorType === 'clinic') return 'Clinic login (before staff accounts)';
-  if (log.actorType === 'api_key') return 'EHR integration';
-  return JOB_LABELS[log.actorId ?? ''] ?? log.actorId ?? 'System';
+  const t = words();
+  if (log.actorType === 'user') return log.actorName ?? t.staffMember;
+  if (log.actorType === 'clinic') return t.clinicLogin;
+  if (log.actorType === 'api_key') return t.ehr;
+  return t.job[log.actorId ?? ''] ?? log.actorId ?? t.system;
 };
 
 const hasChanges = (log: AuditLog) => !!log.oldValue || !!log.newValue;
 
 const Row = ({ log, timeZone }: { log: AuditLog; timeZone: string }) => {
   const [open, setOpen] = useState(false);
+  const t = useText(adminText).audit;
   return (
     <>
       <tr className="align-top">
         <td className="whitespace-nowrap py-2 pr-4 text-slate-700">{formatDateTime(log.occurredAt, timeZone)}</td>
         <td className="whitespace-nowrap py-2 pr-4">{actorLabel(log)}</td>
-        <td className="whitespace-nowrap py-2 pr-4">{capitalize(log.action)}</td>
-        <td className="whitespace-nowrap py-2 pr-4">{RESOURCE_LABELS[log.resource] ?? log.resource}</td>
+        <td className="whitespace-nowrap py-2 pr-4">{actionLabel(log.action)}</td>
+        <td className="whitespace-nowrap py-2 pr-4">{t.resource[log.resource] ?? log.resource}</td>
         <td className="py-2 pr-4 font-mono text-xs text-slate-500">{log.resourceId ? `${log.resourceId.slice(0, 8)}…` : ''}</td>
         <td className="whitespace-nowrap py-2 pr-4 text-slate-500">{log.ipAddress ?? ''}</td>
         <td className="py-2 text-right">
           {hasChanges(log) && (
             <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="text-xs font-medium text-teal-800 hover:underline">
-              {open ? 'Hide' : 'Details'}
+              {open ? t.hide : t.details}
             </button>
           )}
         </td>
@@ -81,6 +67,8 @@ export const AuditLogPage = () => {
   const [person, setPerson] = useState('');
   const staff = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const [page, setPage] = useState(1);
+  const t = useText(adminText).audit;
+  const c = useText(commonText);
 
   const filters = {
     action: action || undefined,
@@ -99,36 +87,34 @@ export const AuditLogPage = () => {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-semibold">Audit log</h1>
-        <p className="text-sm text-slate-600">
-          Every read and change of patient data, newest first. Times in {timeZone.replace(/_/g, ' ')}. Viewing this page is also recorded.
-        </p>
+        <h1 className="text-xl font-semibold">{t.title}</h1>
+        <p className="text-sm text-slate-600">{t.intro(timeZone.replace(/_/g, ' '))}</p>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <SelectField label="Person" value={person} onChange={(e) => {
+        <SelectField label={t.person} value={person} onChange={(e) => {
           setPerson(e.target.value);
           setPage(1);
         }}>
-          <option value="">Everyone</option>
+          <option value="">{t.everyone}</option>
           {(staff.data ?? []).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
         </SelectField>
-        <SelectField label="Action" value={action} onChange={(e) => {
+        <SelectField label={t.actionLabel} value={action} onChange={(e) => {
           setAction(e.target.value as AuditAction | '');
           setPage(1);
         }}>
-          <option value="">All</option>
-          {AUDIT_ACTIONS.map((a) => <option key={a} value={a}>{capitalize(a)}</option>)}
+          <option value="">{c.all}</option>
+          {AUDIT_ACTIONS.map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
         </SelectField>
-        <SelectField label="Record type" value={resource} onChange={(e) => {
+        <SelectField label={t.recordType} value={resource} onChange={(e) => {
           setResource(e.target.value as AuditResource | '');
           setPage(1);
         }}>
-          <option value="">All</option>
-          {AUDIT_RESOURCES.map((r) => <option key={r} value={r}>{RESOURCE_LABELS[r]}</option>)}
+          <option value="">{c.all}</option>
+          {AUDIT_RESOURCES.map((r) => <option key={r} value={r}>{t.resource[r]}</option>)}
         </SelectField>
         <div>
-          <label htmlFor="audit-day" className="block text-sm font-medium text-slate-700">Day</label>
+          <label htmlFor="audit-day" className="block text-sm font-medium text-slate-700">{t.day}</label>
           <input id="audit-day" type="date" value={day} onChange={(e) => {
             setDay(e.target.value);
             setPage(1);
@@ -136,11 +122,11 @@ export const AuditLogPage = () => {
         </div>
       </div>
 
-      {logs.isError && <Alert>Couldn't load the audit log. {toApiError(logs.error).message}</Alert>}
-      {logs.isPending && <p className="text-sm text-slate-500">Loading…</p>}
+      {logs.isError && <Alert>{t.couldNotLoad} {toApiError(logs.error).message}</Alert>}
+      {logs.isPending && <p className="text-sm text-slate-500">{c.loading}</p>}
 
       {logs.data && (logs.data.items.length === 0 ? (
-        <div className="rounded-lg bg-white p-8 text-center text-sm text-slate-600 ring-1 ring-slate-200">No matching records.</div>
+        <div className="rounded-lg bg-white p-8 text-center text-sm text-slate-600 ring-1 ring-slate-200">{t.noRecords}</div>
       ) : (
         <>
           {/* relative: otherwise the sr-only header escapes this scroll area and widens the whole page on phones */}
@@ -148,13 +134,8 @@ export const AuditLogPage = () => {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-500">
-                  <th scope="col" className="py-2 pr-4 font-medium">Time</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Who</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Action</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Record</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">Id</th>
-                  <th scope="col" className="py-2 pr-4 font-medium">IP address</th>
-                  <th scope="col"><span className="sr-only">Details</span></th>
+                  {t.head.map((h) => <th key={h} scope="col" className="py-2 pr-4 font-medium">{h}</th>)}
+                  <th scope="col"><span className="sr-only">{t.details}</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -163,9 +144,9 @@ export const AuditLogPage = () => {
             </table>
           </div>
           <div className="flex items-center justify-between">
-            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</Button>
-            <span className="text-sm text-slate-600">Page {logs.data.page} of {logs.data.totalPages} · {logs.data.total.toLocaleString('en-US')} {logs.data.total === 1 ? 'record' : 'records'}</span>
-            <Button variant="secondary" disabled={page >= logs.data.totalPages} onClick={() => setPage(page + 1)}>Next</Button>
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage(page - 1)}>{c.previous}</Button>
+            <span className="text-sm text-slate-600">{t.pageInfo(logs.data.page, logs.data.totalPages, logs.data.total)}</span>
+            <Button variant="secondary" disabled={page >= logs.data.totalPages} onClick={() => setPage(page + 1)}>{c.next}</Button>
           </div>
         </>
       ))}

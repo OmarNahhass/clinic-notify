@@ -9,7 +9,10 @@
 //   2. how many patients the clinic actually saw per week recently (or its stated weekly capacity, until
 //      there are 4 weeks of history)
 //   3. how many MORE urgent referrals arrive per week: they will also go ahead of you, so they slow you down
-// The range comes from the clinic's slower and faster weeks (25th and 75th percentile), never one date.
+//   4. how often patients leave the list (no longer needed, seen elsewhere): the ones ahead of you who leave
+//      no longer stand in your way
+// The range is an 80% interval, never one date: from the week with a 10% chance of having been seen to the week
+// with a 90% chance. scripts/backtest.ts checks how often real waits land inside it (docs/ESTIMATES.md).
 
 export const PRIORITIES = ['A', 'B', 'C', 'D', 'E'] as const;
 export type Priority = (typeof PRIORITIES)[number];
@@ -78,6 +81,8 @@ export interface Pace {
   slowWeek: number; // patients seen in a slow week
   typicalWeek: number;
   fastWeek: number;
+  variance: number; // how much the weekly count varies (sample variance)
+  weeksOfHistory: number; // 0 when based on the stated capacity
 }
 
 // How many patients the service sees per week. Null when there's nothing honest to base it on.
@@ -89,11 +94,14 @@ export const paceFrom = (weeklySeen: number[], weeklyCapacity: number | null): P
       slowWeek: Math.max(quantile(weeklySeen, 0.25), typical * 0.5, 0.25),
       typicalWeek: typical,
       fastWeek: Math.max(quantile(weeklySeen, 0.75), typical),
+      variance: weeklySeen.reduce((a, b) => a + (b - typical) ** 2, 0) / (weeklySeen.length - 1),
+      weeksOfHistory: weeklySeen.length,
     };
   }
   if (weeklyCapacity && weeklyCapacity > 0) {
     // No history yet: trust the clinic's stated capacity, give or take 20%
-    return { basis: 'capacity', slowWeek: weeklyCapacity * 0.8, typicalWeek: weeklyCapacity, fastWeek: weeklyCapacity * 1.2 };
+    return { basis: 'capacity', slowWeek: weeklyCapacity * 0.8, typicalWeek: weeklyCapacity, fastWeek: weeklyCapacity * 1.2,
+      variance: (weeklyCapacity * 0.2) ** 2, weeksOfHistory: 0 };
   }
   return null;
 };
@@ -104,17 +112,42 @@ export interface Estimate {
   basis: Pace['basis'];
 }
 
-// Weeks until this patient is seen, as a range. moreUrgentArrivalsPerWeek: new referrals per week with a more
-// urgent priority than this patient's; each one is seen first, so only what's left of the pace moves this
-// patient forward (never less than a quarter of it: urgent patients don't stop the list entirely).
-export const estimateWait = (position: Position, pace: Pace | null, moreUrgentArrivalsPerWeek: number): Estimate | null => {
+// Standard normal cumulative probability (Abramowitz and Stegun 26.2.17, accurate to about 1e-7)
+const normalCdf = (z: number) => {
+  const t = 1 / (1 + 0.2316419 * Math.abs(z));
+  const d = 0.3989423 * Math.exp((-z * z) / 2);
+  const p = d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return z > 0 ? 1 - p : p;
+};
+
+// How much of "we don't know the true pace" to add to the week-to-week randomness. Tuned with the backtest:
+// 0 gives narrow ranges that are wrong half the time, 1 gives ranges too wide to be useful.
+const PACE_UNCERTAINTY = 0.5;
+
+// Weeks until this patient is seen, as a range.
+//   moreUrgentArrivalsPerWeek: new referrals per week with a more urgent priority; each one is seen first, so
+//     only what's left of the pace moves this patient forward. When urgent referrals use it all, the honest
+//     answer is "more than two years".
+//   leaveRatePerWeek: the share of waiting patients who leave the list in a week (0.01 = 1%).
+// Over k weeks the patient moves forward by about k * (pace - urgent arrivals), give or take a spread that
+// grows with k (weekly ups and downs) and with k squared (the pace itself is only known from a few weeks).
+export const estimateWait = (position: Position, pace: Pace | null, moreUrgentArrivalsPerWeek: number, leaveRatePerWeek = 0): Estimate | null => {
   if (!pace) return null;
-  const effective = (rate: number) => Math.max(rate - moreUrgentArrivalsPerWeek, rate * 0.25);
-  const toSee = position.totalAhead + 1; // everyone ahead, then you
-  const weeks = (rate: number) => Math.min(Math.ceil(toSee / effective(rate)) - 1, MAX_ESTIMATE_WEEKS);
-  const lowWeeks = Math.max(weeks(pace.fastWeek), 0);
-  const highWeeks = Math.max(weeks(pace.slowWeek), lowWeeks);
-  return { lowWeeks, highWeeks, basis: pace.basis };
+  const forward = pace.typicalWeek - moreUrgentArrivalsPerWeek;
+  const weeklyVariance = Math.max(pace.variance + moreUrgentArrivalsPerWeek, 0.25); // urgent arrivals vary too
+  const knownFrom = Math.max(pace.weeksOfHistory, MIN_HISTORY_WEEKS);
+  const chanceSeenBy = (k: number) => {
+    const toSee = position.totalAhead * (1 - leaveRatePerWeek) ** k + 1; // everyone still ahead, then you
+    const spread = Math.sqrt(weeklyVariance * (k + (PACE_UNCERTAINTY * k * k) / knownFrom));
+    return normalCdf((k * forward - toSee) / spread);
+  };
+  // Week w means "seen during week w" (0 = this coming week), so it's the first k with enough chance, minus 1
+  const firstWeek = (chance: number) => {
+    for (let k = 1; k <= MAX_ESTIMATE_WEEKS; k++) if (chanceSeenBy(k) >= chance) return k - 1;
+    return MAX_ESTIMATE_WEEKS;
+  };
+  const lowWeeks = firstWeek(0.1);
+  return { lowWeeks, highWeeks: Math.max(firstWeek(0.9), lowWeeks), basis: pace.basis };
 };
 
 export type EstimateChangeReason = 'moved_up' | 'more_urgent_patients' | 'clinic_pace';

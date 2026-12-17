@@ -16,7 +16,8 @@ staff accounts, notifications, French support, audit trail and demo setup.
 1. **Position within your own priority.** Urgent patients go first, so an overall rank would move backwards. Patients
    see their place among people with the same priority, plus how many more urgent patients are waiting.
 2. **A range, not a promise.** Estimates come from how many patients the clinic actually saw recently, and are shown
-   as a range ("5 to 8 weeks"). With too little history, the page says so instead of inventing a number.
+   as a range ("5 to 8 weeks"), an 80% interval that is checked by a backtest ([ESTIMATES.md](ESTIMATES.md)). With
+   too little history, the page says so instead of inventing a number.
 3. **Every change is explained.** The status page keeps a timeline: joined the list, estimate updated (and why),
    priority changed (and why), appointment booked.
 4. **Never another patient's details.** Patients see counts, never names or anyone else's data.

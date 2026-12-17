@@ -41,19 +41,33 @@ describe('wait estimates', () => {
   it('turns patients ahead and weekly pace into a range of weeks', () => {
     const pace = paceFrom([5, 5, 5, 5], null)!; // a steady 5 a week
     expect(estimateWait(position(0), pace, 0)).toEqual({ lowWeeks: 0, highWeeks: 0, basis: 'history' }); // next up: this week
-    expect(estimateWait(position(19), pace, 0)).toEqual({ lowWeeks: 3, highWeeks: 3, basis: 'history' }); // 20th: week 4
-    const uneven = paceFrom([2, 8, 4, 6], null)!;
-    const range = estimateWait(position(19), uneven, 0)!;
-    expect(range.lowWeeks).toBeLessThan(range.highWeeks); // slow and fast weeks give a range, not one date
+    expect(estimateWait(position(19), pace, 0)).toEqual({ lowWeeks: 3, highWeeks: 4, basis: 'history' }); // 20th: week 4, maybe 5
+    const uneven = estimateWait(position(19), paceFrom([2, 8, 4, 6], null)!, 0)!;
+    expect(uneven.highWeeks - uneven.lowWeeks).toBeGreaterThanOrEqual(3); // an uneven clinic gets a wider range
+    expect(estimateWait(position(29), paceFrom([], 10)!, 0)).toEqual({ lowWeeks: 2, highWeeks: 3, basis: 'capacity' });
   });
 
-  it('more urgent referrals arriving each week slow the list down, but never stop it', () => {
+  it('more urgent referrals slow the list down, and when they use all of it the answer is over two years', () => {
     const pace = paceFrom([10, 10, 10, 10], null)!;
     const calm = estimateWait(position(29), pace, 0)!;
     const busy = estimateWait(position(29), pace, 5)!; // half the capacity goes to more urgent newcomers
+    expect(busy.lowWeeks).toBeGreaterThan(calm.lowWeeks);
     expect(busy.highWeeks).toBeGreaterThan(calm.highWeeks);
-    expect(estimateWait(position(29), pace, 50)!.highWeeks).toBeLessThan(MAX_ESTIMATE_WEEKS); // floor at a quarter of the pace
+    expect(estimateWait(position(29), pace, 12)).toMatchObject({ lowWeeks: MAX_ESTIMATE_WEEKS, highWeeks: MAX_ESTIMATE_WEEKS });
     expect(estimateWait(position(5000), pace, 0)!.highWeeks).toBe(MAX_ESTIMATE_WEEKS);
+  });
+
+  it('the further away the visit, the wider the range', () => {
+    const pace = paceFrom([8, 12, 9, 11], null)!;
+    const width = (ahead: number) => { const e = estimateWait(position(ahead), pace, 0)!; return e.highWeeks - e.lowWeeks; };
+    expect(width(300)).toBeGreaterThan(width(30));
+  });
+
+  it('patients ahead who leave the list shorten the wait', () => {
+    const pace = paceFrom([10, 10, 10, 10], null)!;
+    const stay = estimateWait(position(200), pace, 0)!;
+    const leave = estimateWait(position(200), pace, 0, 0.01)!; // 1% of the list leaves each week
+    expect(leave.highWeeks).toBeLessThan(stay.highWeeks);
   });
 
   it('only reports changes worth telling the patient, and says why', () => {

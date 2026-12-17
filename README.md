@@ -39,7 +39,7 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 
 1. **Referral comes in.** Staff add it with the priority the referring doctor chose, A (within 3 days) to E (within a year), as in Quebec's referral system.
 2. **Order is fair and visible.** Patients are seen by priority, then by referral date. Each patient's position, and how many more urgent patients wait, is the same on the staff screen and on their page.
-3. **Estimates are honest.** A range of weeks, from how many patients the clinic actually saw each week (or its stated capacity until there are 4 weeks of history), allowing for more urgent referrals that will arrive.
+3. **Estimates are honest.** A range of weeks, from how many patients the clinic actually saw each week (or its stated capacity until there are 4 weeks of history), allowing for more urgent referrals that will arrive and patients who leave the list. A backtest checks how often real waits land inside the range ([docs/ESTIMATES.md](docs/ESTIMATES.md)).
 4. **Patients hear about real changes.** A text or email when they join, when their estimate moves enough to matter (at most weekly), when they're nearly at the top, when they're booked, and every 8 weeks to ask if they still need the appointment. Messages never name the specialty; the private link shows the rest. Patients can confirm or leave the list from their page, which moves everyone behind them up.
 5. **The clinic sees how it's doing.** Waits against each priority's target, the share seen in time, patients seen per week, and whether the list is growing.
 
@@ -55,7 +55,7 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 - **Waiting list:** services with weekly capacity, priorities A to E with provincial targets, booking and rebooking, reasons for every change (shown to the patient as plain words, never free text), a private status page per patient in English or French with no login, and a timeline of everything that happened. See [docs/WAITLIST.md](docs/WAITLIST.md).
 - **Patient messages:** SMS (Twilio) and email (SendGrid), held during quiet hours (9 PM to 8 AM clinic time), retried on temporary failures, with delivery receipts from Twilio. Patients who reply STOP (or ARRET) aren't texted again unless they opt back in.
 - **Scheduling:** per-clinic callback hours, closed days, and statutory holidays computed from their rules (Ontario and Quebec in full, national holidays elsewhere).
-- **Dashboard:** waiting lists, callbacks, orders added by hand, analytics, staff accounts with admin and staff roles, audit log, clinic settings, data export.
+- **Dashboard:** waiting lists, callbacks, orders added by hand, analytics, staff accounts with admin and staff roles, audit log, clinic settings, data export. Every screen is in English or French (Quebec French: courriel, texto, 14 h 30), switched from the header and remembered per browser; a browser set to French opens in French.
 - **EHR integration:** a webhook per EHR system, authenticated with the clinic's API key. See [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md).
 - **Privacy safeguards** (see [docs/PRIVACY.md](docs/PRIVACY.md)):
   - **Encryption:** contact info is encrypted in the application (AES-256-GCM).
@@ -69,9 +69,10 @@ Open http://localhost:3000 and log in as `demo@example.com` / `demo-clinic-notif
 - **Idempotent ingestion:** replayed EHR messages change nothing; each event commits in one transaction with its audit records.
 - **Searchable without being readable:** identifiers are matched by keyed HMAC, while contact details are encrypted with a fresh IV each time.
 - **Cost-aware SMS:** French accents outside GSM-7 are folded, so texts with normal-length clinic names stay in one 160-character segment.
-- **Honest estimates:** wait ranges come from the 25th and 75th percentile of recent weekly throughput, minus the expected share of more urgent arrivals; a change is only reported to the patient when it's big enough to matter, with the reason.
+- **Estimates checked against outcomes:** a backtest replays simulated waiting lists and scores 349,000 estimates against when each patient was really seen. The first formula's range held only 42% of the time and was too optimistic 31.5% of the time. An 80% interval that widens with the wait (and admits "more than 2 years" when urgent referrals use all the capacity) raised that to 70%, with 91% of estimates given at joining coming true and too-optimistic misses cut to 11% ([docs/ESTIMATES.md](docs/ESTIMATES.md), `npm run backtest`). A change is only reported to the patient when it's big enough to matter, with the reason.
+- **Bilingual without a library:** each part of the dashboard keeps its words in an English/French dictionary, and the French half is typed as the English one, so a missing translation fails the build. Dates, numbers and percentages follow the chosen language ("5 mars, 14 h 30", "12,5 %").
 - **A believable demo:** the demo's waiting lists come from a week-by-week simulation of referrals, urgent slots, and patients seen in queue order, so the charts and estimates have six months of history behind them.
-- **Tested against real services:** about 340 backend tests run on a real Postgres, and 24 Playwright tests drive the real dashboard and API, all on every push.
+- **Tested against real services:** about 340 backend tests run on a real Postgres, and 26 Playwright tests drive the real dashboard and API (in English and French), all on every push.
 
 ### Benchmark
 
@@ -122,9 +123,10 @@ frontend/
     components/          Layout, form controls, dialogs
     api/                 API client and typed calls
     auth/                Session, idle logout
+    i18n/                English and French words for every screen, and the language switch
   Dockerfile, nginx.conf.template
 landing/                 Static landing page (English and French)
-docs/                    API.md, WAITLIST.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md, DEMO.md
+docs/                    API.md, WAITLIST.md, ESTIMATES.md, EHR_INTEGRATION.md, PRIVACY.md, DEPLOYMENT.md, DEMO.md
 docker-compose.yml               Postgres for local development
 docker-compose.prod-local.yml    Production images, run locally before a release
 ```
@@ -215,6 +217,7 @@ For a Quebec clinic, run `npm run demo:fr` instead. It sets up Centre médical d
 
 - [docs/API.md](docs/API.md): every endpoint, request and response
 - [docs/WAITLIST.md](docs/WAITLIST.md): the waiting list's principles, how estimates work, and what's out of scope
+- [docs/ESTIMATES.md](docs/ESTIMATES.md): the wait estimate backtest, its method and results
 - [docs/EHR_INTEGRATION.md](docs/EHR_INTEGRATION.md): EHR message formats, and what data we refuse to read
 - [docs/PRIVACY.md](docs/PRIVACY.md): Canadian privacy law (PHIPA, Quebec Law 25, PIPEDA), what we store, encryption, audit trail, retention and deletion
 - [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md): building, configuring and releasing to production

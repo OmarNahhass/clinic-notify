@@ -1,13 +1,15 @@
 import type { CallbackHours } from '../api/auth';
+import { pick } from '../i18n';
+import { adminText } from '../i18n/admin';
 
 // Display helpers for a clinic's callback hours (when its team calls patients back)
 
-export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+// Day names and hours in the screens' language: "Mon" / "lun", "9 AM" / "9 h"
+export const dayName = (day: number) => pick(adminText).dayNames[day];
 // Monday first, as Canadian clinics' schedules are usually written
 export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-export const hourLabel = (hour: number) =>
-  hour === 0 || hour === 24 ? '12 AM' : hour === 12 ? '12 PM' : hour < 12 ? `${hour} AM` : `${hour - 12} PM`;
+export const hourLabel = (hour: number) => pick(adminText).hour(hour);
 
 // [1,2,3,4,5] -> "Mon–Fri"; [1,3,5] -> "Mon, Wed, Fri"; [1,2,3,4,5,6] -> "Mon–Sat"
 export const describeDays = (days: number[]) => {
@@ -19,7 +21,7 @@ export const describeDays = (days: number[]) => {
     else runs.push([day]);
   }
   return runs
-    .map((run) => (run.length >= 3 ? `${DAY_NAMES[run[0]]}–${DAY_NAMES[run[run.length - 1]]}` : run.map((d) => DAY_NAMES[d]).join(', ')))
+    .map((run) => (run.length >= 3 ? `${dayName(run[0])}–${dayName(run[run.length - 1])}` : run.map((d) => dayName(d)).join(', ')))
     .join(', ');
 };
 

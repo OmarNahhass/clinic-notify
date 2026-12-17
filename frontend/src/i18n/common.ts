@@ -1,0 +1,78 @@
+import type { Dictionary } from '.';
+
+// Words shared by many screens: the menu, buttons, paging, and messages from the server connection
+
+const en = {
+  brand: 'Clinic Notify',
+  nav: { callbacks: 'Callbacks', waitlist: 'Waiting list', analytics: 'Analytics', staff: 'Staff', auditLog: 'Audit log', settings: 'Settings' },
+  demoBanner: 'Demo: everything here is fictional, nothing is really sent, and your copy is deleted after 24 hours.',
+  logOut: 'Log out',
+  switchTo: 'Français',
+  switchToLabel: 'Afficher en français',
+  loading: 'Loading…',
+  saving: 'Saving…',
+  save: 'Save',
+  cancel: 'Cancel',
+  close: 'Close',
+  done: 'Done',
+  copy: 'Copy',
+  copied: 'Copied',
+  all: 'All',
+  previous: 'Previous',
+  next: 'Next',
+  remove: 'Remove',
+  notSet: 'Not set',
+  page: (page: number, of: number) => `Page ${page} of ${of}`,
+  privateLink: 'Private status link',
+  // Connection problems, before the server can say anything
+  cannotReach: 'Cannot reach the server. Check your connection and try again.',
+  somethingWrong: 'Something went wrong.',
+  // Charts
+  noData: 'No data in this period.',
+  showChart: 'Show chart',
+  showTable: 'Show table',
+  notAvailable: 'n/a',
+  // Field checks
+  atMost: (n: number) => `At most ${n} characters`,
+  atLeast: (n: number) => `At least ${n} characters`,
+  passwordHint: '12 to 72 characters',
+  passwordsDiffer: 'Passwords do not match',
+  chooseAPassword: 'Choose a password',
+};
+
+const fr: typeof en = {
+  brand: 'Clinic Notify',
+  nav: { callbacks: 'Rappels', waitlist: 'Liste d’attente', analytics: 'Statistiques', staff: 'Personnel', auditLog: 'Journal d’audit', settings: 'Paramètres' },
+  demoBanner: 'Démo : tout ici est fictif, rien n’est vraiment envoyé, et votre copie est supprimée après 24 heures.',
+  logOut: 'Déconnexion',
+  switchTo: 'English',
+  switchToLabel: 'Show in English',
+  loading: 'Chargement…',
+  saving: 'Enregistrement…',
+  save: 'Enregistrer',
+  cancel: 'Annuler',
+  close: 'Fermer',
+  done: 'Terminé',
+  copy: 'Copier',
+  copied: 'Copié',
+  all: 'Tous',
+  previous: 'Précédent',
+  next: 'Suivant',
+  remove: 'Retirer',
+  notSet: 'Non défini',
+  page: (page: number, of: number) => `Page ${page} sur ${of}`,
+  privateLink: 'Lien de suivi privé',
+  cannotReach: 'Impossible de joindre le serveur. Vérifiez votre connexion et réessayez.',
+  somethingWrong: 'Une erreur est survenue.',
+  noData: 'Aucune donnée pour cette période.',
+  showChart: 'Voir le graphique',
+  showTable: 'Voir le tableau',
+  notAvailable: 's. o.',
+  atMost: (n: number) => `${n} caractères au maximum`,
+  atLeast: (n: number) => `Au moins ${n} caractères`,
+  passwordHint: 'De 12 à 72 caractères',
+  passwordsDiffer: 'Les mots de passe ne correspondent pas',
+  chooseAPassword: 'Choisissez un mot de passe',
+};
+
+export const commonText: Dictionary<typeof en> = { en, fr };

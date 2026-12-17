@@ -1,5 +1,7 @@
 import { ReactNode, useState } from 'react';
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { locale, pick, useText } from '../i18n';
+import { commonText } from '../i18n/common';
 
 // Shared pieces of the analytics charts. Colors pass the chart palette check against the white card
 // (adjacent pairs separable with color blindness); the orange is light on white, so every chart that uses it
@@ -13,8 +15,10 @@ export const AXIS_TEXT = { fill: '#64748b', fontSize: 12 };
 export const VALUE_TEXT = { fill: '#334155', fontSize: 12 };
 export const BAR_THICKNESS = 20;
 
-export const percent = (rate: number | null) => (rate === null ? 'n/a' : `${Math.round(rate * 1000) / 10}%`);
-export const count = (n: number) => n.toLocaleString('en-US');
+// French writes "12,5 %" (comma, then a space before the sign)
+export const percent = (rate: number | null) => (rate === null ? pick(commonText).notAvailable
+  : new Intl.NumberFormat(locale(), { style: 'percent', maximumFractionDigits: 1 }).format(rate));
+export const count = (n: number) => n.toLocaleString(locale());
 
 export const Tile = ({ label, value, note }: { label: string; value: string; note: string }) => (
   <div className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
@@ -78,10 +82,11 @@ export const Legend = ({ items }: { items: { label: ReactNode; color: string }[]
 );
 
 // Every chart can switch to a table, so no number depends on seeing or hovering a mark
-export const ChartCard = ({ title, subtitle, table, empty, emptyText = 'No data in this period.', children }: {
+export const ChartCard = ({ title, subtitle, table, empty, emptyText, children }: {
   title: string; subtitle: string; table: TableData; empty: boolean; emptyText?: string; children: ReactNode;
 }) => {
   const [asTable, setAsTable] = useState(false);
+  const t = useText(commonText);
   return (
     <section className="rounded-lg bg-white p-4 ring-1 ring-slate-200">
       <div className="mb-3 flex items-start justify-between gap-3">
@@ -91,12 +96,12 @@ export const ChartCard = ({ title, subtitle, table, empty, emptyText = 'No data 
         </div>
         {!empty && (
           <button type="button" onClick={() => setAsTable((v) => !v)} className="shrink-0 text-xs font-medium text-teal-800 hover:underline">
-            {asTable ? 'Show chart' : 'Show table'}
+            {asTable ? t.showChart : t.showTable}
           </button>
         )}
       </div>
       {empty ? (
-        <p className="py-10 text-center text-sm text-slate-500">{emptyText}</p>
+        <p className="py-10 text-center text-sm text-slate-500">{emptyText ?? t.noData}</p>
       ) : asTable ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

@@ -6,6 +6,10 @@ import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
 import { Alert, AuthCard, Button, SelectField, TextField } from '../components/ui';
+import { useText } from '../i18n';
+import { authText } from '../i18n/auth';
+import { commonText } from '../i18n/common';
+import { labels } from '../i18n/labels';
 
 const browserTimezone = () => {
   try {
@@ -32,6 +36,8 @@ export const RegisterPage = () => {
     defaultValues: { timezone: browserTimezone(), ehrSystem: 'none' },
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const t = useText(authText);
+  const c = useText(commonText);
   // Shown once after signing up; the server never returns it again
   const [created, setCreated] = useState<{ token: string; apiKey: string; clinic: Clinic; user: User } | null>(null);
 
@@ -41,8 +47,8 @@ export const RegisterPage = () => {
       setCreated(await registerClinic(input));
     } catch (err) {
       const apiError = toApiError(err);
-      if (apiError.status === 409) return setError('email', { message: 'An account with this email already exists' });
-      if (apiError.status === 429) return setFormError('Too many sign-up attempts. Try again in an hour.');
+      if (apiError.status === 409) return setError('email', { message: t.emailTaken });
+      if (apiError.status === 429) return setFormError(t.tooManySignups);
       apiError.fields.forEach((f) => setError(f.field as keyof RegisterInput, { message: f.message }));
       if (apiError.fields.length === 0) setFormError(apiError.message);
     }
@@ -50,14 +56,14 @@ export const RegisterPage = () => {
 
   if (created) {
     return (
-      <AuthCard title="Save your API key">
+      <AuthCard title={t.saveApiKey}>
         <div className="space-y-4">
           <ApiKeyReveal apiKey={created.apiKey} />
           <Button className="w-full" onClick={() => {
             signIn(created.token, created.clinic, created.user);
             navigate('/', { replace: true });
           }}>
-            I've saved it, continue
+            {t.savedContinue}
           </Button>
         </div>
       </AuthCard>
@@ -65,41 +71,41 @@ export const RegisterPage = () => {
   }
 
   return (
-    <AuthCard title="Create your clinic account" footer={<>Already have an account? <Link to="/login" className="font-medium text-teal-800 hover:underline">Log in</Link></>}>
+    <AuthCard title={t.createTitle} footer={<>{t.haveAccount} <Link to="/login" className="font-medium text-teal-800 hover:underline">{t.logIn}</Link></>}>
       <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {formError && <Alert>{formError}</Alert>}
-        <TextField label="Clinic name" autoComplete="organization" autoFocus
-          {...register('name', { required: 'Enter the clinic name', maxLength: { value: 255, message: 'At most 255 characters' } })}
+        <TextField label={t.clinicName} autoComplete="organization" autoFocus
+          {...register('name', { required: t.enterClinicName, maxLength: { value: 255, message: c.atMost(255) } })}
           error={formState.errors.name?.message} />
-        <TextField label="Your name" autoComplete="name" hint="You'll be the clinic's first admin, and can invite your colleagues"
-          {...register('adminName', { required: 'Enter your name', maxLength: { value: 255, message: 'At most 255 characters' } })}
+        <TextField label={t.yourName} autoComplete="name" hint={t.yourNameHint}
+          {...register('adminName', { required: t.enterYourName, maxLength: { value: 255, message: c.atMost(255) } })}
           error={formState.errors.adminName?.message} />
-        <TextField label="Your email" type="email" autoComplete="username"
-          {...register('email', { required: 'Enter an email' })} error={formState.errors.email?.message} />
-        <TextField label="Password" type="password" autoComplete="new-password" hint="12 to 72 characters"
+        <TextField label={t.yourEmail} type="email" autoComplete="username"
+          {...register('email', { required: t.enterAnEmail })} error={formState.errors.email?.message} />
+        <TextField label={t.password} type="password" autoComplete="new-password" hint={c.passwordHint}
           {...register('password', {
-            required: 'Choose a password',
-            minLength: { value: 12, message: 'At least 12 characters' },
-            maxLength: { value: 72, message: 'At most 72 characters' },
+            required: c.chooseAPassword,
+            minLength: { value: 12, message: c.atLeast(12) },
+            maxLength: { value: 72, message: c.atMost(72) },
           })}
           error={formState.errors.password?.message} />
-        <SelectField label="Clinic timezone" hint="Sets quiet hours and callback times for patient messages"
+        <SelectField label={t.timezone} hint={t.timezoneHint}
           {...register('timezone', { required: true })} error={formState.errors.timezone?.message}>
           {timezones.map((tz) => <option key={tz} value={tz}>{tz.replace(/_/g, ' ')}</option>)}
         </SelectField>
-        <SelectField label="Province" hint="No callbacks are scheduled on its statutory holidays" {...register('province')} error={formState.errors.province?.message}>
-          <option value="">Not set (national holidays only)</option>
-          {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{PROVINCE_LABELS[p]}</option>)}
+        <SelectField label={t.province} hint={t.provinceHint} {...register('province')} error={formState.errors.province?.message}>
+          <option value="">{t.noProvince}</option>
+          {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{labels().province[p]}</option>)}
         </SelectField>
-        <TextField label="Clinic phone (optional)" type="tel" autoComplete="tel" hint="Shown in patient messages as the number to call, and the one you call from"
+        <TextField label={t.clinicPhone} type="tel" autoComplete="tel" hint={t.clinicPhoneHint}
           {...register('phone')} error={formState.errors.phone?.message} />
-        <SelectField label="EHR system" {...register('ehrSystem')} error={formState.errors.ehrSystem?.message}>
-          <option value="none">None yet</option>
+        <SelectField label={t.ehrSystem} {...register('ehrSystem')} error={formState.errors.ehrSystem?.message}>
+          <option value="none">{t.noEhr}</option>
           <option value="epic">Epic</option>
           <option value="cerner">Cerner / Oracle Health</option>
         </SelectField>
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? 'Creating account…' : 'Create account'}
+          {formState.isSubmitting ? t.creating : t.createAccount}
         </Button>
       </form>
     </AuthCard>

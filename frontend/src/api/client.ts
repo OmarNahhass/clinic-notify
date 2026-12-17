@@ -1,4 +1,6 @@
 import axios, { AxiosError } from 'axios';
+import { pick } from '../i18n';
+import { commonText } from '../i18n/common';
 
 // ============================================
 // API CLIENT
@@ -53,13 +55,13 @@ const tidy = (message: string) => message.replace(/^"([^"]+)"\s*/, (_m, field: s
 
 export const toApiError = (err: unknown): ApiError => {
   if (axios.isAxiosError(err)) {
-    if (!err.response) return { status: null, message: 'Cannot reach the server. Check your connection and try again.', fields: [] };
+    if (!err.response) return { status: null, message: pick(commonText).cannotReach, fields: [] };
     const body = err.response.data as { message?: string; details?: FieldError[] } | undefined;
     return {
       status: err.response.status,
-      message: body?.message ?? 'Something went wrong.',
+      message: body?.message ?? pick(commonText).somethingWrong,
       fields: Array.isArray(body?.details) ? body.details.map((d) => ({ field: d.field, message: tidy(d.message) })) : [],
     };
   }
-  return { status: null, message: 'Something went wrong.', fields: [] };
+  return { status: null, message: pick(commonText).somethingWrong, fields: [] };
 };

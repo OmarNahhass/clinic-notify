@@ -159,7 +159,8 @@ describe('waiting list messages', () => {
     await processDueWaitlistMessages(NOON); // the "joined" messages
     sms.mockClear();
 
-    await refer({ priority: 'A', chartNumber: 'urgent-1' });
+    // A few urgent referrals go ahead (one alone moves the range too little to bother the patient)
+    for (let i = 1; i <= 3; i++) await refer({ priority: 'A', chartNumber: `urgent-${i}` });
     const [change] = (await messagesOf(last.id)).filter((m) => m.kind === 'estimate_changed');
     expect(change.data).toMatchObject({ reason: 'more_urgent_patients' });
     await processDueWaitlistMessages(NOON);

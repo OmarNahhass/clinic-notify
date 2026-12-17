@@ -1,3 +1,4 @@
+import { locale } from '../i18n';
 import { api } from './client';
 
 // The clinic's own closed days (docs/API.md#clinic-closures). Dates are 'YYYY-MM-DD' in clinic time, inclusive.
@@ -29,7 +30,7 @@ export const describeClosure = (c: { startDate: string; endDate: string }) => {
   const thisYear = new Date().getFullYear();
   const fmt = (iso: string) => {
     const d = new Date(`${iso}T12:00:00Z`);
-    return new Intl.DateTimeFormat('en-US', {
+    return new Intl.DateTimeFormat(locale(), {
       timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', ...(d.getUTCFullYear() !== thisYear && { year: 'numeric' }),
     }).format(d);
   };

@@ -2,14 +2,17 @@ import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { downloadExport, updateClinic } from '../api/admin';
 import { changePassword, Clinic, Language, LANGUAGE_LABELS, Province, PROVINCE_LABELS, replaceApiKey } from '../api/auth';
-import { DAY_NAMES, describeCallbackHours, hourLabel, WEEK_ORDER } from '../utils/callbackHours';
+import { dayName, describeCallbackHours, hourLabel, WEEK_ORDER } from '../utils/callbackHours';
 import { toApiError } from '../api/client';
 import { useSession } from '../auth/session';
 import { ApiKeyReveal } from '../components/ApiKeyReveal';
 import { ClosedDays } from '../components/ClosedDays';
 import { Alert, Button, SelectField, TextField } from '../components/ui';
+import { labels } from '../i18n/labels';
+import { pick, useText } from '../i18n';
+import { adminText } from '../i18n/admin';
+import { commonText } from '../i18n/common';
 
-const EHR_LABELS = { epic: 'Epic', cerner: 'Cerner / Oracle Health', none: 'None yet' };
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="rounded-lg bg-white p-6 ring-1 ring-slate-200">
@@ -29,6 +32,8 @@ const ChangePassword = () => {
   const { clinic, user, signIn } = useSession();
   const { register, handleSubmit, formState, getValues, setError, reset } = useForm<{ currentPassword: string; newPassword: string; confirm: string }>();
   const [message, setMessage] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
+  const t = useText(adminText).settings;
+  const c = useText(commonText);
 
   const onSubmit = handleSubmit(async ({ currentPassword, newPassword }) => {
     setMessage(null);
@@ -36,12 +41,12 @@ const ChangePassword = () => {
       const token = await changePassword(currentPassword, newPassword);
       signIn(token, clinic!, user!); // the old token stopped working with the change
       reset();
-      setMessage({ tone: 'info', text: 'Password changed. Every other device that was logged in has been logged out.' });
+      setMessage({ tone: 'info', text: t.passwordChanged });
     } catch (err) {
       const apiError = toApiError(err);
       apiError.fields.forEach((f) => setError(f.field as 'currentPassword' | 'newPassword', { message: f.message.replace(/^currentPassword /, '') }));
       if (apiError.fields.length === 0) {
-        setMessage({ tone: 'error', text: apiError.status === 429 ? 'Too many attempts. Try again in 15 minutes.' : apiError.message });
+        setMessage({ tone: 'error', text: apiError.status === 429 ? t.tooManyAttempts : apiError.message });
       }
     }
   });
@@ -49,19 +54,19 @@ const ChangePassword = () => {
   return (
     <form onSubmit={onSubmit} className="max-w-md space-y-4" noValidate>
       {message && <Alert tone={message.tone}>{message.text}</Alert>}
-      <TextField label="Current password" type="password" autoComplete="current-password"
-        {...register('currentPassword', { required: 'Enter your current password' })} error={formState.errors.currentPassword?.message} />
-      <TextField label="New password" type="password" autoComplete="new-password" hint="12 to 72 characters"
+      <TextField label={t.currentPassword} type="password" autoComplete="current-password"
+        {...register('currentPassword', { required: t.enterCurrent })} error={formState.errors.currentPassword?.message} />
+      <TextField label={t.newPassword} type="password" autoComplete="new-password" hint={c.passwordHint}
         {...register('newPassword', {
-          required: 'Choose a new password',
-          minLength: { value: 12, message: 'At least 12 characters' },
-          maxLength: { value: 72, message: 'At most 72 characters' },
+          required: t.chooseNew,
+          minLength: { value: 12, message: c.atLeast(12) },
+          maxLength: { value: 72, message: c.atMost(72) },
         })}
         error={formState.errors.newPassword?.message} />
-      <TextField label="Confirm new password" type="password" autoComplete="new-password"
-        {...register('confirm', { validate: (v) => v === getValues('newPassword') || 'Passwords do not match' })}
+      <TextField label={t.confirmNew} type="password" autoComplete="new-password"
+        {...register('confirm', { validate: (v) => v === getValues('newPassword') || c.passwordsDiffer })}
         error={formState.errors.confirm?.message} />
-      <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? 'Saving…' : 'Change password'}</Button>
+      <Button type="submit" disabled={formState.isSubmitting}>{formState.isSubmitting ? c.saving : t.changePassword}</Button>
     </form>
   );
 };
@@ -103,6 +108,8 @@ const ClinicDetails = () => {
   const { clinic, updateClinic: setClinic } = useSession();
   const { register, handleSubmit, formState, setError, reset } = useForm<ClinicForm>({ defaultValues: toForm(clinic!) });
   const [saved, setSaved] = useState(false);
+  const t = useText(adminText).settings;
+  const c = useText(commonText);
 
   const onSubmit = handleSubmit(async ({ openHour, closeHour, workDays, ...details }) => {
     setSaved(false);
@@ -126,41 +133,41 @@ const ClinicDetails = () => {
 
   return (
     <form onSubmit={onSubmit} className="mt-4 max-w-md space-y-4 border-t border-slate-100 pt-4" noValidate>
-      <p className="text-sm text-slate-600">Patients see these in their text and email.</p>
-      {saved && <Alert tone="info">Saved. New messages use these details.</Alert>}
-      <TextField label="Clinic name" {...register('name', { required: 'Enter the clinic name' })} error={formState.errors.name?.message} />
-      <TextField label="Phone" type="tel" hint="The number patients can call, and the one your callbacks come from"
+      <p className="text-sm text-slate-600">{t.patientsSee}</p>
+      {saved && <Alert tone="info">{t.saved}</Alert>}
+      <TextField label={t.clinicName} {...register('name', { required: t.enterClinicName })} error={formState.errors.name?.message} />
+      <TextField label={t.phone} type="tel" hint={t.phoneHint}
         {...register('phone')} error={formState.errors.phone?.message} />
-      <TextField label="Reply-to email" type="email" hint="Where patients' email replies go. Leave empty if replies aren't monitored."
+      <TextField label={t.replyTo} type="email" hint={t.replyToHint}
         {...register('replyToEmail')} error={formState.errors.replyToEmail?.message} />
-      <SelectField label="Message language" hint="For patients without a language of their own. Staff can pick one per patient when adding an order."
+      <SelectField label={t.messageLanguage} hint={t.languageHint}
         {...register('language')}>
-        {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => <option key={l} value={l}>{LANGUAGE_LABELS[l]}</option>)}
+        {(Object.keys(LANGUAGE_LABELS) as Language[]).map((l) => <option key={l} value={l}>{labels().language[l]}</option>)}
       </SelectField>
-      <SelectField label="Province" hint="No callbacks are scheduled on its statutory holidays, so patients are never promised a call on a day you're closed."
+      <SelectField label={t.province} hint={t.provinceHint}
         {...register('province')}>
-        <option value="">Not set (national holidays only)</option>
-        {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{PROVINCE_LABELS[p]}</option>)}
+        <option value="">{t.noProvince}</option>
+        {(Object.keys(PROVINCE_LABELS) as Province[]).map((p) => <option key={p} value={p}>{labels().province[p]}</option>)}
       </SelectField>
 
       <fieldset className="space-y-3">
-        <legend className="text-sm font-medium text-slate-700">Callback hours</legend>
-        <p className="text-xs text-slate-500">When your team calls patients back. Patients get a two-hour window inside these hours.</p>
+        <legend className="text-sm font-medium text-slate-700">{t.callbackHours}</legend>
+        <p className="text-xs text-slate-500">{t.hoursIntro}</p>
         <div className="grid grid-cols-2 gap-3">
-          <SelectField label="From" {...register('openHour')} error={formState.errors.openHour?.message}>
+          <SelectField label={t.from} {...register('openHour')} error={formState.errors.openHour?.message}>
             {Array.from({ length: 15 }, (_, i) => i + 6).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
           </SelectField>
-          <SelectField label="Until" {...register('closeHour')} error={formState.errors.closeHour?.message}>
+          <SelectField label={t.until} {...register('closeHour')} error={formState.errors.closeHour?.message}>
             {Array.from({ length: 15 }, (_, i) => i + 8).map((h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
           </SelectField>
         </div>
         <div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label="Callback days">
+          <div className="flex flex-wrap gap-x-4 gap-y-2" role="group" aria-label={t.callbackDays}>
             {WEEK_ORDER.map((d) => (
               <label key={d} className="flex items-center gap-1.5 text-sm text-slate-700">
                 <input type="checkbox" value={d} className="h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-700"
-                  {...register('workDays', { validate: (v) => v.length > 0 || 'Pick at least one day' })} />
-                {DAY_NAMES[d]}
+                  {...register('workDays', { validate: (v) => v.length > 0 || t.pickADay })} />
+                {dayName(d)}
               </label>
             ))}
           </div>
@@ -168,22 +175,20 @@ const ClinicDetails = () => {
         </div>
       </fieldset>
 
-      <Button type="submit" disabled={formState.isSubmitting || !formState.isDirty}>{formState.isSubmitting ? 'Saving…' : 'Save'}</Button>
+      <Button type="submit" disabled={formState.isSubmitting || !formState.isDirty}>{formState.isSubmitting ? c.saving : c.save}</Button>
     </form>
   );
 };
 
 const ExportData = () => {
   const [state, setState] = useState<{ busy: boolean; done?: string; error?: string }>({ busy: false });
+  const t = useText(adminText).settings;
   return (
     <div className="space-y-3">
-      <p className="text-sm text-slate-600">
-        Download everything for this clinic as spreadsheet files (CSV) in a ZIP: lab orders, messages, logged calls, staff and the
-        audit log. Patient names and contact details are not included; look patients up in your EHR by order number.
-      </p>
-      <p className="text-sm text-slate-600">The file contains clinic records. Store it as carefully as anything else from your EHR.</p>
-      {state.done && <Alert tone="info">Downloaded {state.done}.</Alert>}
-      {state.error && <Alert>The export failed. {state.error}</Alert>}
+      <p className="text-sm text-slate-600">{t.exportIntro}</p>
+      <p className="text-sm text-slate-600">{t.exportCare}</p>
+      {state.done && <Alert tone="info">{t.downloaded(state.done)}</Alert>}
+      {state.error && <Alert>{t.exportFailed} {state.error}</Alert>}
       <Button variant="secondary" disabled={state.busy} onClick={async () => {
         setState({ busy: true });
         try {
@@ -192,7 +197,7 @@ const ExportData = () => {
           setState({ busy: false, error: toApiError(err).message });
         }
       }}>
-        {state.busy ? 'Preparing…' : 'Download all data'}
+        {state.busy ? t.preparing : t.downloadAll}
       </Button>
     </div>
   );
@@ -204,6 +209,8 @@ const ReplaceApiKey = () => {
   const [newKey, setNewKey] = useState<string | null>(null);
   const { register, handleSubmit, formState, setError, reset } = useForm<{ password: string }>();
   const [error, setFormError] = useState<string | null>(null);
+  const t = useText(adminText).settings;
+  const c = useText(commonText);
 
   const onSubmit = handleSubmit(async ({ password }) => {
     setFormError(null);
@@ -215,8 +222,8 @@ const ReplaceApiKey = () => {
       reset();
     } catch (err) {
       const apiError = toApiError(err);
-      if (apiError.fields.length > 0) setError('password', { message: 'Password is incorrect' });
-      else setFormError(apiError.status === 429 ? 'Too many attempts. Try again in 15 minutes.' : apiError.message);
+      if (apiError.fields.length > 0) setError('password', { message: t.wrongPassword });
+      else setFormError(apiError.status === 429 ? t.tooManyAttempts : apiError.message);
     }
   });
 
@@ -224,7 +231,7 @@ const ReplaceApiKey = () => {
     return (
       <div className="max-w-xl space-y-4">
         <ApiKeyReveal apiKey={newKey} replaced />
-        <Button variant="secondary" onClick={() => setNewKey(null)}>I've saved it</Button>
+        <Button variant="secondary" onClick={() => setNewKey(null)}>{t.savedIt}</Button>
       </div>
     );
   }
@@ -232,28 +239,25 @@ const ReplaceApiKey = () => {
   if (!confirming) {
     return (
       <div className="space-y-3">
-        <p className="text-sm text-slate-600">
-          Replace the key if it was lost or may have been seen by someone else. The current key stops working immediately,
-          so orders from your EHR are rejected until the integration uses the new one.
-        </p>
-        <Button variant="secondary" onClick={() => setConfirming(true)}>Replace API key…</Button>
+        <p className="text-sm text-slate-600">{t.replaceIntro}</p>
+        <Button variant="secondary" onClick={() => setConfirming(true)}>{t.replaceKey}</Button>
       </div>
     );
   }
 
   return (
     <form onSubmit={onSubmit} className="max-w-md space-y-4" noValidate>
-      <Alert tone="warning">The current key will stop working as soon as you confirm.</Alert>
+      <Alert tone="warning">{t.stopsWorking}</Alert>
       {error && <Alert>{error}</Alert>}
-      <TextField label="Your password" type="password" autoComplete="current-password" autoFocus
-        {...register('password', { required: 'Enter your password to confirm' })} error={formState.errors.password?.message} />
+      <TextField label={t.yourPassword} type="password" autoComplete="current-password" autoFocus
+        {...register('password', { required: t.enterToConfirm })} error={formState.errors.password?.message} />
       <div className="flex gap-2">
         <Button type="button" variant="secondary" onClick={() => {
           setConfirming(false);
           reset();
-        }}>Cancel</Button>
+        }}>{c.cancel}</Button>
         <Button type="submit" variant="danger" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? 'Replacing…' : 'Replace key'}
+          {formState.isSubmitting ? t.replacing : t.replace}
         </Button>
       </div>
     </form>
@@ -262,47 +266,49 @@ const ReplaceApiKey = () => {
 
 export const SettingsPage = () => {
   const { clinic, user, isAdmin } = useSession();
+  const a = useText(adminText);
+  const t = a.settings;
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Settings</h1>
-      <Section title="Your account">
+      <h1 className="text-xl font-semibold">{t.title}</h1>
+      <Section title={t.yourAccount}>
         <dl className="divide-y divide-slate-100">
-          <Fact label="Name" value={user!.name} />
-          <Fact label="Login email" value={user!.email} />
-          <Fact label="Role" value={user!.role === 'admin' ? 'Admin' : 'Staff'} />
+          <Fact label={t.name} value={user!.name} />
+          <Fact label={t.loginEmail} value={user!.email} />
+          <Fact label={t.role} value={a.roles[user!.role]} />
         </dl>
       </Section>
-      <Section title="Password">
+      <Section title={t.password}>
         <ChangePassword />
       </Section>
-      <Section title="Clinic">
+      <Section title={t.clinic}>
         <dl className="divide-y divide-slate-100">
-          {!isAdmin && <Fact label="Name" value={clinic!.name} />}
-          {!isAdmin && <Fact label="Phone" value={clinic!.phone ? formatPhone(clinic!.phone) : 'Not set'} />}
-          {!isAdmin && <Fact label="Message language" value={LANGUAGE_LABELS[clinic!.language]} />}
-          {!isAdmin && <Fact label="Province" value={clinic!.province ? PROVINCE_LABELS[clinic!.province] : 'Not set'} />}
-          {!isAdmin && <Fact label="Callback hours" value={describeCallbackHours(clinic!.callbackHours)} />}
-          <Fact label="Contact email" value={clinic!.email} />
-          <Fact label="Timezone" value={clinic!.timezone.replace(/_/g, ' ')} />
-          <Fact label="EHR system" value={EHR_LABELS[clinic!.ehrSystem]} />
+          {!isAdmin && <Fact label={t.name} value={clinic!.name} />}
+          {!isAdmin && <Fact label={t.phone} value={clinic!.phone ? formatPhone(clinic!.phone) : pick(commonText).notSet} />}
+          {!isAdmin && <Fact label={t.messageLanguage} value={labels().language[clinic!.language]} />}
+          {!isAdmin && <Fact label={t.province} value={clinic!.province ? labels().province[clinic!.province] : pick(commonText).notSet} />}
+          {!isAdmin && <Fact label={t.callbackHours} value={describeCallbackHours(clinic!.callbackHours)} />}
+          <Fact label={t.contactEmail} value={clinic!.email} />
+          <Fact label={t.timezone} value={clinic!.timezone.replace(/_/g, ' ')} />
+          <Fact label={t.ehrSystem} value={labels().ehr[clinic!.ehrSystem]} />
         </dl>
         {isAdmin && <ClinicDetails />}
       </Section>
-      <Section title="Closed days">
+      <Section title={t.closedDays}>
         <ClosedDays />
       </Section>
       {isAdmin && (
-        <Section title="EHR API key">
+        <Section title={t.apiKey}>
           <div className="space-y-3">
             <p className="text-sm text-slate-600">
-              Current key starts with <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{clinic!.apiKeyPrefix ?? '(none)'}</code>
+              {t.keyStarts}<code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono">{clinic!.apiKeyPrefix ?? t.noKey}</code>
             </p>
             <ReplaceApiKey />
           </div>
         </Section>
       )}
       {isAdmin && (
-        <Section title="Export your data">
+        <Section title={t.exportTitle}>
           <ExportData />
         </Section>
       )}

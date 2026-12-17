@@ -1,4 +1,5 @@
 import { ButtonHTMLAttributes, forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, useId } from 'react';
+import { LanguageSwitch } from './LanguageSwitch';
 
 // Small shared building blocks so every screen looks and behaves the same
 
@@ -72,7 +73,10 @@ export const Alert = ({ tone = 'error', children }: { tone?: 'error' | 'info' | 
 export const AuthCard = ({ title, children, footer }: { title: string; children: ReactNode; footer?: ReactNode }) => (
   <div className="flex min-h-screen items-center justify-center px-4 py-12">
     <div className="w-full max-w-md">
-      <p className="mb-6 text-center text-lg font-semibold text-teal-800">Clinic Notify</p>
+      <div className="mb-6 flex items-center justify-between">
+        <p className="text-lg font-semibold text-teal-800">Clinic Notify</p>
+        <LanguageSwitch />
+      </div>
       <div className="rounded-lg bg-white p-6 shadow-sm ring-1 ring-slate-200 sm:p-8">
         <h1 className="mb-6 text-xl font-semibold">{title}</h1>
         {children}

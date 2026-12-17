@@ -3,6 +3,7 @@
 // ============================================
 // Staff think in the clinic's timezone, which may differ from their computer's, so days and times
 // are always worked out for clinic.timezone. "Day" strings are YYYY-MM-DD.
+import { locale } from '../i18n';
 
 // How far the zone is ahead of UTC at this instant, in ms
 const offsetAt = (instant: Date, timeZone: string): number => {
@@ -53,11 +54,11 @@ export const dayRange = (day: string, timeZone: string) => {
 
 export const formatDayLabel = (day: string): string => {
   const [y, m, d] = parseDay(day);
-  return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(y, m - 1, d)));
+  return new Intl.DateTimeFormat(locale(), { timeZone: 'UTC', weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(Date.UTC(y, m - 1, d)));
 };
 
 export const formatTime = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-US', { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+  new Intl.DateTimeFormat(locale(), { timeZone, hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
 
 export const formatDateTime = (iso: string, timeZone: string): string =>
-  new Intl.DateTimeFormat('en-US', { timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));
+  new Intl.DateTimeFormat(locale(), { timeZone, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(iso));

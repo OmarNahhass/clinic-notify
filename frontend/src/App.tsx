@@ -12,11 +12,13 @@ import { SettingsPage } from './pages/SettingsPage';
 import { StaffPage } from './pages/StaffPage';
 import { StatusPage } from './pages/StatusPage';
 import { WaitlistPage } from './pages/WaitlistPage';
+import { pick } from './i18n';
+import { commonText } from './i18n/common';
 
 // The charting library is large, so it only loads for the page that uses it
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })));
 
-const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">Loading…</div>;
+const Loading = () => <div className="flex min-h-screen items-center justify-center text-sm text-slate-500">{pick(commonText).loading}</div>;
 
 // Signed-out visitors go to /login, remembering where they were headed
 const RequireSession = ({ children }: { children: ReactNode }) => {

@@ -4,12 +4,15 @@ import { deletePatient } from '../api/admin';
 import { toApiError } from '../api/client';
 import { Notification } from '../api/notifications';
 import { Alert, Button, TextField } from './ui';
+import { useText } from '../i18n';
+import { callbacksText } from '../i18n/callbacks';
 
 // Deleting can't be undone, so the person has to type the order number of the patient they mean.
 export const DeletePatientDialog = ({ item, onClose }: { item: Notification; onClose: () => void }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const queryClient = useQueryClient();
   const [typed, setTyped] = useState('');
+  const t = useText(callbacksText);
 
   useEffect(() => {
     dialog.current?.showModal(); // modal <dialog> traps focus and closes on Escape
@@ -32,19 +35,17 @@ export const DeletePatientDialog = ({ item, onClose }: { item: Notification; onC
         e.preventDefault();
         if (matches) remove.mutate();
       }}>
-        <h2 id="delete-patient-title" className="text-lg font-semibold">Delete this patient's data?</h2>
+        <h2 id="delete-patient-title" className="text-lg font-semibold">{t.deleteTitle}</h2>
         <div className="space-y-2 text-sm text-slate-700">
-          <p>This permanently removes their name, phone number and email, and cancels messages that haven't been sent. It can't be undone.</p>
-          <p>Test and call history stay, without anything that identifies them. The deletion is recorded in the audit log.</p>
-          <p>If your EHR sends a new order for this person later, they will be notified again.</p>
+          {t.deleteBody.map((line) => <p key={line}>{line}</p>)}
         </div>
-        {remove.isError && <Alert>The patient wasn't deleted. {toApiError(remove.error).message}</Alert>}
-        <TextField label={`Type the order number to confirm: ${item.test.ehrOrderId}`} name="confirm-order" autoComplete="off" autoFocus
+        {remove.isError && <Alert>{t.notDeleted} {toApiError(remove.error).message}</Alert>}
+        <TextField label={t.typeToConfirm(item.test.ehrOrderId)} name="confirm-order" autoComplete="off" autoFocus
           value={typed} onChange={(e) => setTyped(e.target.value)} />
         <div className="flex justify-end gap-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Keep patient</Button>
+          <Button type="button" variant="secondary" onClick={onClose}>{t.keepPatient}</Button>
           <Button type="submit" variant="danger" disabled={!matches || remove.isPending}>
-            {remove.isPending ? 'Deleting…' : 'Delete patient'}
+            {remove.isPending ? t.deleting : t.deletePatient}
           </Button>
         </div>
       </form>

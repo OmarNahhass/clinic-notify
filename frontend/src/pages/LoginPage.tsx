@@ -6,17 +6,13 @@ import { toApiError } from '../api/client';
 import { IS_DEMO, SLOW_START_HINT_MS, startDemo, wakeDemoServer } from '../api/demo';
 import { IDLE_TIMEOUT_MINUTES, useSession } from '../auth/session';
 import { Alert, AuthCard, Button, TextField } from '../components/ui';
+import { useLang, useText } from '../i18n';
+import { authText } from '../i18n/auth';
 
 interface Form {
   email: string;
   password: string;
 }
-
-const LOGOUT_MESSAGES = {
-  idle: `You were logged out after ${IDLE_TIMEOUT_MINUTES} minutes of inactivity.`,
-  expired: 'Your session expired. Please log in again.',
-  manual: null,
-};
 
 export const LoginPage = () => {
   const { signIn, lastLogoutReason } = useSession();
@@ -26,6 +22,8 @@ export const LoginPage = () => {
   const [error, setError] = useState<string | null>(null);
   const [startingDemo, setStartingDemo] = useState<'en' | 'fr' | null>(null);
   const [slowStart, setSlowStart] = useState(false);
+  const t = useText(authText);
+  const { setLang } = useLang();
 
   // Wake the demo's sleeping server while the visitor reads the page
   useEffect(() => {
@@ -42,6 +40,7 @@ export const LoginPage = () => {
   const tryDemo = async (language: 'en' | 'fr') => {
     setError(null);
     setStartingDemo(language);
+    setLang(language); // the French demo shows the screens in French too
     try {
       const { token, clinic, user } = await startDemo(language);
       signIn(token, clinic, user);
@@ -61,31 +60,24 @@ export const LoginPage = () => {
       navigate((location.state as { from?: string } | null)?.from ?? '/', { replace: true });
     } catch (err) {
       const apiError = toApiError(err);
-      setError(apiError.status === 429 ? 'Too many failed attempts. Wait 15 minutes and try again.' : apiError.status === 401
-        ? 'Incorrect email or password.' : apiError.message);
+      setError(apiError.status === 429 ? t.tooManyLogins : apiError.status === 401 ? t.wrongPassword : apiError.message);
     }
   });
 
-  const logoutMessage = lastLogoutReason ? LOGOUT_MESSAGES[lastLogoutReason] : null;
+  const logoutMessage = lastLogoutReason === 'idle' ? t.loggedOutIdle(IDLE_TIMEOUT_MINUTES) : lastLogoutReason === 'expired' ? t.sessionExpired : null;
 
   return (
-    <AuthCard title={IS_DEMO ? 'Try Clinic Notify' : 'Log in'}
-      footer={IS_DEMO ? null : <>New clinic? <Link to="/register" className="font-medium text-teal-800 hover:underline">Create an account</Link></>}>
+    <AuthCard title={IS_DEMO ? t.tryTitle : t.logIn}
+      footer={IS_DEMO ? null : <>{t.newClinic} <Link to="/register" className="font-medium text-teal-800 hover:underline">{t.createAccountLink}</Link></>}>
       {IS_DEMO && (
         <div className="space-y-3">
+          <p className="text-sm text-slate-600">{t.demoIntro}</p>
           <p className="text-sm text-slate-600">
-            Open your own copy of a fictional medical centre: three specialist waiting lists with six months of history, and two
-            weeks of lab orders, messages and calls. Change anything you like: nobody else sees your copy, it's deleted after
-            24 hours, and no real text or email is ever sent.
-          </p>
-          <p className="text-sm text-slate-600">
-            To see what a patient sees, open anyone on the waiting list and choose <strong>New private link</strong>.
+            {t.demoPatientTip[0]}<strong>{t.newPrivateLink}</strong>{t.demoPatientTip[1]}
           </p>
           {error && <Alert>{error}</Alert>}
           {slowStart && (
-            <Alert tone="info">
-              Waking up the demo server. It runs on free hosting that sleeps when nobody's using it, so this can take up to a minute.
-            </Alert>
+            <Alert tone="info">{t.wakingDemo}</Alert>
           )}
           <Button className="w-full" disabled={!!startingDemo} onClick={() => tryDemo('en')}>
             {startingDemo === 'en' ? 'Setting up your clinic…' : 'Try the demo'}
@@ -99,15 +91,15 @@ export const LoginPage = () => {
       {!IS_DEMO && <form onSubmit={onSubmit} className="space-y-4" noValidate>
         {logoutMessage && !error && <Alert tone="info">{logoutMessage}</Alert>}
         {error && <Alert>{error}</Alert>}
-        <TextField label="Email" type="email" autoComplete="username" autoFocus
-          {...register('email', { required: 'Enter your email' })} error={formState.errors.email?.message} />
-        <TextField label="Password" type="password" autoComplete="current-password"
-          {...register('password', { required: 'Enter your password' })} error={formState.errors.password?.message} />
+        <TextField label={t.email} type="email" autoComplete="username" autoFocus
+          {...register('email', { required: t.enterEmail })} error={formState.errors.email?.message} />
+        <TextField label={t.password} type="password" autoComplete="current-password"
+          {...register('password', { required: t.enterPassword })} error={formState.errors.password?.message} />
         <div className="text-right text-sm">
-          <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">Forgot password?</Link>
+          <Link to="/forgot-password" className="font-medium text-teal-800 hover:underline">{t.forgotPassword}</Link>
         </div>
         <Button type="submit" className="w-full" disabled={formState.isSubmitting}>
-          {formState.isSubmitting ? 'Logging in…' : 'Log in'}
+          {formState.isSubmitting ? t.loggingIn : t.logIn}
         </Button>
       </form>}
     </AuthCard>

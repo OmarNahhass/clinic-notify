@@ -19,6 +19,7 @@ const WEEK_MS = 7 * 86_400_000;
 export interface ServiceStats {
   pace: Pace | null;
   arrivalsPerWeek: Record<Priority, number>; // new referrals per week, by priority
+  leaveRatePerWeek: number; // share of the waiting list that leaves it in a week (removed, not seen)
 }
 
 export interface EntryState extends Position {
@@ -58,7 +59,13 @@ export const serviceStats = async (q: Q, serviceId: string, now: Date): Promise<
   const arrivalsPerWeek = Object.fromEntries(PRIORITIES.map((p) => [p, 0])) as Record<Priority, number>;
   for (const r of arrivalRows) arrivalsPerWeek[r.priority] = Number(r.count) / weeks;
 
-  return { pace: paceFrom(weeklySeen, service.weekly_capacity), arrivalsPerWeek };
+  // Patients who left the list without being seen, as a share of those waiting
+  const [{ removed }] = await q('waitlist_entries').where({ service_id: serviceId, status: 'removed' })
+    .where('removed_at', '>=', since).where('removed_at', '<', now).count('* as removed');
+  const [{ waiting }] = await q('waitlist_entries').where({ service_id: serviceId, status: 'waiting' }).count('* as waiting');
+  const leaveRatePerWeek = Math.min(Number(removed) / weeks / Math.max(Number(waiting) + Number(removed), 1), 0.1);
+
+  return { pace: paceFrom(weeklySeen, service.weekly_capacity), arrivalsPerWeek, leaveRatePerWeek };
 };
 
 export const moreUrgentArrivals = (stats: ServiceStats, priority: Priority) =>
@@ -74,7 +81,7 @@ export const queueState = async (q: Q, serviceId: string, now: Date) => {
   const states = new Map<string, EntryState>();
   for (const e of waiting) {
     const position = positions.get(e.id)!;
-    states.set(e.id, { ...position, estimate: estimateWait(position, stats.pace, moreUrgentArrivals(stats, e.priority)) });
+    states.set(e.id, { ...position, estimate: estimateWait(position, stats.pace, moreUrgentArrivals(stats, e.priority), stats.leaveRatePerWeek) });
   }
   return { states, stats };
 };
