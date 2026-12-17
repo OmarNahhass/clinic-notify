@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login, seedClinic } from './support/fixtures';
+import { login, noSidewaysScroll, seedClinic } from './support/fixtures';
 
 // The staff screens in French (src/i18n): chosen with the switch in the header, remembered in this browser, and
 // the default for a browser set to French. Quebec clinics must be able to work in French (Charter of the French language).
@@ -42,6 +42,8 @@ test('staff switch the dashboard to French, and it stays French', async ({ page 
   await expect(entry.getByText('Ajouté à la liste (priorité D)')).toBeVisible();
   await expect(entry.getByText(/Bienvenue, avec son lien/)).toBeVisible();
   await entry.getByRole('button', { name: 'Fermer' }).click();
+
+  await noSidewaysScroll(page); // French words are longer, so phones are tighter
 
   // Remembered after a reload, and switched back
   await page.reload();

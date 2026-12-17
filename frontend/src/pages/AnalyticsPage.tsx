@@ -121,7 +121,7 @@ export const AnalyticsPage = () => {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">{t.title}</h1>
-        <div role="tablist" aria-label={t.report} className="flex gap-1 rounded-md bg-slate-100 p-1">
+        <div role="tablist" aria-label={t.report} className="flex flex-wrap gap-1 rounded-md bg-slate-100 p-1">
           {VIEWS.map((v) => (
             <button key={v} role="tab" type="button" aria-selected={view === v} onClick={() => setParams(v === 'callbacks' ? {} : { view: v })}
               className={`rounded px-3 py-1.5 text-sm font-medium ${view === v ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>

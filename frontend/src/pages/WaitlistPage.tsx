@@ -153,7 +153,7 @@ export const WaitlistPage = () => {
           </p>
 
           <div className="flex flex-wrap items-end justify-between gap-2">
-            <div role="tablist" aria-label={t.status} className="flex gap-1 rounded-md bg-slate-100 p-1">
+            <div role="tablist" aria-label={t.status} className="flex flex-wrap gap-1 rounded-md bg-slate-100 p-1">
               {STATUSES.map((s) => (
                 <button key={s} role="tab" aria-selected={status === s} type="button"
                   onClick={() => { setStatus(s); setPage(1); }}
